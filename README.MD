@@ -21,7 +21,7 @@ To re-train Slammo:
 ---
 
 
-<sub> _© Ann 2026._ </sub> ![Trans Pride](https://img.shields.io/badge/pride-trans-5BCEFA?logo=heart&logoColor=F5A9B8)
+<sub> _© Ann 2026._ </sub>
 
 
 ---
