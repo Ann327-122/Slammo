@@ -1,6 +1,6 @@
 
 <div align="center">
-<h2> Slammo! </h2>
+<h1> Slammo! </h1>
 
 <p>Slammo is not <i>just</i> an "N-Gram".
 
@@ -10,7 +10,12 @@ Instead, Slammo relies on a stack of contexters, N-Grams, a tokenizer, and more.
 This means Slammo is capable of generalization and unforeseen generation.</p>
 
 <img src="rsrc/Slammo!Logo.png" alt="Slammo! official family friendly all sizes too small logo." />
-
+<p>
+<img src="https://img.shields.io/github/license/Ann327-122/Slammo?style=plastic" alt="STARS" />
+<img src="https://img.shields.io/github/stars/Ann327-122/Slammo?style=social" alt="STARS">
+<img src="https://img.shields.io/github/downloads/Ann327-122/Slammo/total.svg?style=plastic" alt="DOWNLOADS">
+<img src="https://img.shields.io/github/last-commit/Ann327-122/Slammo?style=plastic">
+</p>
 <hr />
 </div>
 
