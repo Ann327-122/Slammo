@@ -33,6 +33,7 @@ To re-train Slammo:
 ---
 
 <sub> _PLEASE NOTE: SLAMMO IS CURRENTLY IN DEVELOPMENT AND THINGS WITHIN THIS FILE ARE SUBJECT TO CHANGE._ </sub>
+<br />
 <sub> _© Ann 2026._ </sub>
 
 
