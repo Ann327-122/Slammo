@@ -1,9 +1,6 @@
-<div align="center">
-# Slammo!
-</div>
-<div align="center">
 
-<img src="rsrc/Slammo!Logo.png" alt="Slammo! official family friendly all sizes too small logo." />
+<div align="center">
+<h2> Slammo! </h2>
 
 <p>Slammo is not <i>just</i> an "N-Gram".
 
@@ -11,6 +8,9 @@ Slammo is a fully Open-Source SLM built with my own architecture using Zero Neur
 Instead, Slammo relies on a stack of contexters, N-Grams, a tokenizer, and more.
 
 This means Slammo is capable of generalization and unforeseen generation.</p>
+
+<img src="rsrc/Slammo!Logo.png" alt="Slammo! official family friendly all sizes too small logo." />
+
 <hr />
 </div>
 
