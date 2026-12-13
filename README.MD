@@ -21,7 +21,7 @@ This means Slammo is capable of generalization and unforeseen generation.
 ---
 
 
--# _© Ann 2026._
+<sub> _© Ann 2026._ </sub>
 
 
 ---
