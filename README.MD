@@ -16,6 +16,7 @@ This means Slammo is capable of generalization and unforeseen generation.</p>
 <img src="https://img.shields.io/github/downloads/Ann327-122/Slammo/total.svg?style=plastic" alt="DOWNLOADS">
 <img src="https://img.shields.io/github/last-commit/Ann327-122/Slammo?style=plastic">
 </p>
+
 <hr />
 </div>
 
