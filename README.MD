@@ -1,6 +1,6 @@
-# Slammo!
 <div align="center">
-<hr />
+
+# Slammo!
 <p>Slammo is not <i>just</i> an "N-Gram".
 
 Slammo is a fully Open-Source SLM built with my own architecture using Zero Neural Networks;
