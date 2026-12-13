@@ -10,7 +10,7 @@ This means Slammo is capable of generalization and unforeseen generation.
 ---
 
 # *CHAT:* 
-	To talk to Slammo,please navigate to ```src/``` and run '```Slammo.py```', that's it, that is all you do.
+	To talk to Slammo, please navigate to ```src/``` and run ```Slammo.py```, that's it, that is all you do.
 	_(a chat should appear and Slammo will generate an introduction message, when it is your turn to input a 'YOU >' prompt will appear.)_
 
 # *TRAINING:*
