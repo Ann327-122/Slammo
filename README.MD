@@ -1,5 +1,5 @@
 <div align="center">
-
+!["Slammo!" official family friendly all sizes too small logo.](./assets/Slammo!Logo.png)
 # Slammo!
 <p>Slammo is not <i>just</i> an "N-Gram".
 
