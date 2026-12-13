@@ -1,8 +1,7 @@
 <div align="center">
-# Slammo!
-<br />
+<big> Slammo! </big>
 
-<img src="rsrc/Slammo!Logo.png" alt="Slammo!" official family friendly all sizes too small logo.">
+<img src="rsrc/Slammo!Logo.png" alt="Slammo! official family friendly all sizes too small logo." />
 
 <p>Slammo is not <i>just</i> an "N-Gram".
 
