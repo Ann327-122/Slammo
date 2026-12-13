@@ -1,5 +1,5 @@
 # Slammo!
-<center>
+<div align="center">
 <hr />
 <p>Slammo is not <i>just</i> an "N-Gram".
 
@@ -8,7 +8,7 @@ Instead, Slammo relies on a stack of contexters, N-Grams, a tokenizer, and more.
 
 This means Slammo is capable of generalization and unforeseen generation.</p>
 <hr />
-</center>
+</div>
 
 
 # *CHAT:* 
