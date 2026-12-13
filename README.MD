@@ -1,5 +1,7 @@
 <div align="center">
-<big> Slammo! </big>
+# Slammo!
+</div>
+<div align="center">
 
 <img src="rsrc/Slammo!Logo.png" alt="Slammo! official family friendly all sizes too small logo." />
 
