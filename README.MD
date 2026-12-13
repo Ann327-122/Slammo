@@ -1,14 +1,16 @@
 # Slammo!
 <center>
----
-Slammo is not _just_ an "N-Gram".
+<hr />
+<p>Slammo is not <i>just</i> an "N-Gram".
 
 Slammo is a fully Open-Source SLM built with my own architecture using Zero Neural Networks;
 Instead, Slammo relies on a stack of contexters, N-Grams, a tokenizer, and more.
 
-This means Slammo is capable of generalization and unforeseen generation.
----
+This means Slammo is capable of generalization and unforeseen generation.</p>
+<hr />
 </center>
+
+
 # *CHAT:* 
 To talk to Slammo, please navigate to ```src/``` and run ```Slammo.py```, that's it, that is all you do.
 _(a chat should appear and Slammo will generate an introduction message, when it is your turn to input a 'YOU >' prompt will appear.)_
