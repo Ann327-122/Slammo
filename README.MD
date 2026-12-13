@@ -1,6 +1,9 @@
 <div align="center">
-<img src="rsrc/Slammo!Logo.png" alt="Slammo!" official family friendly all sizes too small logo.">
 # Slammo!
+<br />
+
+<img src="rsrc/Slammo!Logo.png" alt="Slammo!" official family friendly all sizes too small logo.">
+
 <p>Slammo is not <i>just</i> an "N-Gram".
 
 Slammo is a fully Open-Source SLM built with my own architecture using Zero Neural Networks;
