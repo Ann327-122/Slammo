@@ -15,9 +15,9 @@ _(a chat should appear and Slammo will generate an introduction message, when it
 
 # *TRAINING:*
 To re-train Slammo:
-1. Navigate to ```rsrc/TrainingData/``` and place your training data text file in there, (You _may_ delete ```NoData.txt``` if you so wish, as long as another takes its place.)
-2. Navigate to ```rsrc/Weights/``` and delete, or rename ```CerebralBrain.PNG```,
-3. Navigate to ```src/Slammo.py```, open it for editing and locate the ```'DATASET_PATH'``` declaration, change ```NoData.txt``` to the name of your training data file.
+ 1. Navigate to ```rsrc/TrainingData/``` and place your training data text file in there, (You _may_ delete ```NoData.txt``` if you so wish, as long as another takes its place.)
+ 2. Navigate to ```rsrc/Weights/``` and delete, or rename ```CerebralBrain.PNG```,
+ 3. Navigate to ```src/Slammo.py```, open it for editing and locate the ```'DATASET_PATH'``` declaration, change ```NoData.txt``` to the name of your training data file.
 ---
 
 
