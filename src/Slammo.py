@@ -25,10 +25,19 @@ import math
 import random
 import datetime
 from collections import defaultdict, Counter
-from PIL import Image
 import pickle
 import struct
+import subprocess
+import sys as System
 
+while True:
+    try:
+        import moderngl
+        from PIL import Image
+        break  # Exits the loop once all imports succeed
+    except ImportError as e:
+        print(f"Installing {e.name}...")
+        subprocess.check_call([System.executable, "-m", "pip", "install", e.name])
 
 ### --- ###
 '''
@@ -159,6 +168,10 @@ class Slammo:
         self.EOS = "<EOS>"
         self.total_words = 0
         self.trained = False
+        self.default_temperature = 0.348
+
+        # Headless OpenGL Compute Context (Standard Lib buffer packing)
+        self.GLCompute = self.OpenGLAccelerator()
 
         # Nested class module instances
         self.ParsingContextAndLanguage = self.ParsingContextAndLanguage(self)
@@ -166,6 +179,121 @@ class Slammo:
         self.Training = self.Training(self)
         self.Generate = self.Generate(self)
 
+
+    class OpenGLAccelerator:
+        """Manages The OpenGL 4.3+ shader."""
+        def __init__(self):
+            try:
+                self.ctx = moderngl.create_context(standalone=True)
+                self.available = True
+                self._compile_shaders()
+            except Exception as e:
+                print(f"[!] Warning: OpenGL Context could not be created ({e}). Falling back to CPU.")
+                self.available = False
+
+        def _compile_shaders(self):
+            shader_source = """
+            #version 430
+            layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+            layout(std430, binding = 0) readonly buffer BufferA {
+                uint str_a[64 * 64];
+            };
+            layout(std430, binding = 1) readonly buffer BufferB {
+                uint str_b[64 * 64];
+            };
+            layout(std430, binding = 2) readonly buffer Lens {
+                uvec2 lens[64];
+            };
+            layout(std430, binding = 3) writeonly buffer Results {
+                float dists[64];
+            };
+
+            void main() {
+                uint idx = gl_GlobalInvocationID.x;
+                if (idx >= 64) return;
+
+                uint len_a = lens[idx].x;
+                uint len_b = lens[idx].y;
+
+                if (len_a == 0) { dists[idx] = float(len_b); return; }
+                if (len_b == 0) { dists[idx] = float(len_a); return; }
+
+                uint dp[65];
+                for (uint j = 0; j <= len_b; j++) {
+                    dp[j] = j;
+                }
+
+                for (uint i = 1; i <= len_a; i++) {
+                    uint prev = dp[0];
+                    dp[0] = i;
+                    uint char_a = str_a[idx * 64 + (i - 1)];
+
+                    for (uint j = 1; j <= len_b; j++) {
+                        uint temp = dp[j];
+                        uint char_b = str_b[idx * 64 + (j - 1)];
+                        uint cost = (char_a == char_b) ? 0 : 1;
+
+                        uint insertion = dp[j] + 1;
+                        uint deletion = dp[j - 1] + 1;
+                        uint substitution = prev + cost;
+
+                        dp[j] = min(min(insertion, deletion), substitution);
+                        prev = temp;
+                    }
+                }
+                dists[idx] = float(dp[len_b]);
+            }
+            """
+            self.program = self.ctx.compute_shader(shader_source)
+
+        def batch_levenshtein(self, pairs: list[tuple[str, str]]) -> list[float]:
+            n = len(pairs)
+            if not self.available or n == 0 or n > 64:
+                return [None] * n
+
+            max_len = 64
+            # Allocate raw binary buffers using standard library bytearray
+            a_data = bytearray(64 * max_len * 4)
+            b_data = bytearray(64 * max_len * 4)
+            lens_data = bytearray(64 * 8)
+
+            for i, (s1, s2) in enumerate(pairs):
+                s1_enc = s1.encode("ascii", "ignore")[:max_len]
+                s2_enc = s2.encode("ascii", "ignore")[:max_len]
+                
+                struct.pack_into("<II", lens_data, i * 8, len(s1_enc), len(s2_enc))
+                
+                for char_idx, byte_val in enumerate(s1_enc):
+                    offset = (i * max_len + char_idx) * 4
+                    struct.pack_into("<I", a_data, offset, byte_val)
+
+                for char_idx, byte_val in enumerate(s2_enc):
+                    offset = (i * max_len + char_idx) * 4
+                    struct.pack_into("<I", b_data, offset, byte_val)
+
+            buf_a = self.ctx.buffer(bytes(a_data))
+            buf_b = self.ctx.buffer(bytes(b_data))
+            buf_lens = self.ctx.buffer(bytes(lens_data))
+            buf_out = self.ctx.buffer(reserve=64 * 4)
+
+            buf_a.bind_to_storage_buffer(0)
+            buf_b.bind_to_storage_buffer(1)
+            buf_lens.bind_to_storage_buffer(2)
+            buf_out.bind_to_storage_buffer(3)
+
+            # Dispatch GPU Workgroup
+            self.program.run(group_x=1)
+
+            out_raw = buf_out.read()
+            results = list(struct.unpack(f"{n}f", out_raw[:n * 4]))
+
+            buf_a.release()
+            buf_b.release()
+            buf_lens.release()
+            buf_out.release()
+
+            return results
 
     '''
         In simple, one core part of the following class analyzes words that appear together frequently and associates them together,
@@ -189,6 +317,8 @@ class Slammo:
             self.cooccurrence = defaultdict(Counter)
             self.vector_norms = {}
             self.exclusions = self.master.repetition_exclusions
+            self._cos_cache = {}
+            self._keywords_cache = {}
 
         # --- Morphology & Tokenization ---
         def _SplitMorphologyEngine(self, word: str) -> list[str]:
@@ -320,6 +450,8 @@ class Slammo:
 
         def compute_norms(self):
             """Computes the Euclidean norm for all word vectors for cosine similarity.""" # Technical järgen is pointless, change to English in future. #
+            self._cos_cache.clear()
+            self._keywords_cache.clear()
             for word, contexts in self.cooccurrence.items():
                 norm = math.sqrt(sum(count**2 for count in contexts.values()))
                 self.vector_norms[word] = norm if norm > 0 else 1e-9
@@ -331,11 +463,20 @@ class Slammo:
             if w1.lower() in self.exclusions or w2.lower() in self.exclusions:
                 return 0.0
             
+            pair_key = (w1, w2) if w1 <= w2 else (w2, w1)
+            if pair_key in self._cos_cache:
+                return self._cos_cache[pair_key]
+
             # cooccurrence is such a silly word lmfaoo. OO CC RR. OH GOD. NO. WAIT-- NOT THE EXAM BOARD!!!!!!!!!!!!!!!!!!!!!!!!!!! NOOOOOOOOOOOOOOOOOOOO!!!!!!!!!!!!!!
-            intersection = set(self.cooccurrence[w1].keys()) & set(self.cooccurrence[w2].keys())
-            dot_product = sum(self.cooccurrence[w1][c] * self.cooccurrence[w2][c] for c in intersection)
+            c1 = self.cooccurrence[w1]
+            c2 = self.cooccurrence[w2]
+            if len(c1) > len(c2):
+                c1, c2 = c2, c1
+            dot_product = sum(count * c2[ctx] for ctx, count in c1.items() if ctx in c2)
             
-            return dot_product / (self.vector_norms.get(w1, 1e-9) * self.vector_norms.get(w2, 1e-9))
+            sim_val = dot_product / (self.vector_norms.get(w1, 1e-9) * self.vector_norms.get(w2, 1e-9))
+            self._cos_cache[pair_key] = sim_val
+            return sim_val
 
         def get_most_similar(self, word: str, top_n: int = 5) -> list[tuple[str, float]]:
             """Finds the most semantically similar words based on contextual usage.""" # Technical järgen is pointless, change to English in future. #
@@ -353,6 +494,10 @@ class Slammo:
             return scores[:top_n]
 
         def _GetRelatedKeywords(self, root_Tokens: set[str], top_n: int = 10) -> set[str]:
+            cache_key = (tuple(sorted(root_Tokens)), top_n)
+            if cache_key in self._keywords_cache:
+                return self._keywords_cache[cache_key]
+
             related = set()
             for root in root_Tokens:
                 if root in self.master.context_associations:
@@ -360,6 +505,8 @@ class Slammo:
                     related.update(top_words)
                 semantically_similar = self.get_most_similar(root, top_n=3)
                 related.update([word for word, sim_score in semantically_similar])
+
+            self._keywords_cache[cache_key] = related
             return related
 
     class BrainGeneration:
@@ -377,7 +524,8 @@ class Slammo:
                 "response_cooccurrences": self.master.response_cooccurrences,
                 "total_words": self.master.total_words,
                 "embeddings_co": self.master.ParsingContextAndLanguage.cooccurrence,
-                "embeddings_norms": self.master.ParsingContextAndLanguage.vector_norms
+                "embeddings_norms": self.master.ParsingContextAndLanguage.vector_norms,
+                "default_temperature": self.master.default_temperature
             }
             
             RawBytes = pickle.dumps(BrainData, protocol=5)
@@ -395,7 +543,7 @@ class Slammo:
 
         def UploadBrain(self, FilePath: str = "Brain/CerebralBrain.PNG") -> bool:
             if not os.path.exists(FilePath):
-                print(f"Searched: {FilePath} for brain.")
+                print(f"Searched: {FilePath} for brain fodder.")
                 return False
                 
             try:
@@ -417,6 +565,9 @@ class Slammo:
                 self.master.total_words = BrainData["total_words"]
                 self.master.ParsingContextAndLanguage.cooccurrence = BrainData["embeddings_co"]
                 self.master.ParsingContextAndLanguage.vector_norms = BrainData["embeddings_norms"]
+                self.master.ParsingContextAndLanguage._cos_cache.clear()
+                self.master.ParsingContextAndLanguage._keywords_cache.clear()
+                self.master.default_temperature = BrainData.get("default_temperature", 0.348)
                 self.master.trained = True
                 
                 print(f"[✓] UPLOADED SLAMMO'S BRAIN FROM: {FilePath}!")
@@ -561,7 +712,8 @@ class Slammo:
             self._refine_parameters(pairs, epochs=DefaultEpochs, sample_size=DefaultSampleSize)
 
         def _refine_parameters(self, pairs: list[tuple[str, str]], epochs: int = DefaultEpochs, sample_size: int = DefaultSampleSize):
-            print(f"[*] Starting ARFL phase... ({epochs} Epochs.)")
+            print(f"[i] Unlike Loss, the values you see (excluding temperature) scale upwards. Target is a {DefaultTargetSimilarity} Similarity, and {DefaultTargetKeytermRatio} on Keyterms.")
+            print(f"[*] Starting ARFL phase... ({epochs} Geological Epoches.)")
             
             target_similarity = DefaultTargetSimilarity 
             target_keyterm_ratio = DefaultTargetKeytermRatio 
@@ -596,72 +748,127 @@ class Slammo:
             ScoreRestoreThresholder = DefaultScoreRestoreThresholder
             PreviousScore = 0.0
             CompositeScore__CurrentScore__ = 0.0
-            reward = DefaultReward 
+            reward = DefaultReward
+
+            current_temp = self.master.default_temperature
+            temp_direction = 0.0
+            prev_sample_score = None
+            temp_performance_history = []
 
             for epoch in range(1, epochs + 1):
+                print(f"[*] Starting Epoch {epoch}/{epochs}...")
                 test_batch = random.sample(pairs, min(len(pairs), sample_size))
                 
                 total_similarity = 0.0
                 total_keyterm_score = 0.0
-                
-                for q_raw, a_raw in test_batch:
-                    generated_resp = self.master.Generate(q_raw, SDG_MaxiTokens=50, Temperature=0.2, NumberOfSamples=3)
-                    
-                    max_len = max(len(generated_resp), len(a_raw), 1)
-                    dist = self.calculate_levenshtein(generated_resp.lower(), a_raw.lower())
-                    similarity = 1.0 - (dist / max_len)
-                    total_similarity += similarity
-                    
-                    q_words = [t for t in self.master.ParsingContextAndLanguage.tokenize(q_raw) if re.match(r"^\w+", t) or t.startswith("<")]
-                    truth_Tokens = self.master.ParsingContextAndLanguage.tokenize(a_raw)
-                    truth_words = [t for t in truth_Tokens if re.match(r"^\w+", t) or t.startswith("<")]
-                    gen_words = set(t for t in self.master.ParsingContextAndLanguage.tokenize(generated_resp) if re.match(r"^\w+", t) or t.startswith("<"))
-                    
-                    key_truth = set(w for w in truth_words if len(w) > 2 and not w.startswith("<"))
-                    if key_truth:
-                        matches = len(key_truth.intersection(gen_words))
-                        keyterm_score = matches / len(key_truth)
-                    else:
-                        keyterm_score = 1.0
-                    total_keyterm_score += keyterm_score
+                total_temp = 0.0
+                processed_count = 0
+                sub_batch_size = 1
 
-                    if similarity < target_similarity or keyterm_score < target_keyterm_ratio:
-                        self.master.ParsingContextAndLanguage.update_from_sequence(q_words + truth_words, window=self.master.context_window)
-                        
-                        for q_tok in q_words:
-                            for a_tok in truth_words:
-                                self.master.context_associations[q_tok][a_tok] += reward + 1.0
-                        
-                        for i, a_tok1 in enumerate(truth_words):
-                            for j, a_tok2 in enumerate(truth_words):
-                                if i != j:
-                                    self.master.response_cooccurrences[a_tok1][a_tok2] += reward
+                # Process in sub-batches of 32 I/O pairs
+                for batch_start in range(0, len(test_batch), sub_batch_size):
+                    chunk = test_batch[batch_start : batch_start + sub_batch_size]
 
-                        q_Tokens_ref = self.master.ParsingContextAndLanguage.tokenize(q_raw)
-                        seq = [self.master.BOS, self.master.BOS, self.master.BOS] + q_Tokens_ref + [":ANS:"] + truth_Tokens + [self.master.EOS]
-                        for i in range(3, len(seq)):
-                            w_prev3, w_prev2, w_prev1, w_curr = seq[i-3], seq[i-2], seq[i-1], seq[i]
+                    batch_gen = []
+                    batch_temps = []
+                    for q_raw, a_raw in chunk:
+                        fluctuation = random.uniform(-0.15, 0.15)
+                        trial_temp = round(max(0.05, min(1.0, current_temp + temp_direction + fluctuation)), 3)
+                        batch_temps.append(trial_temp)
+                        total_temp += trial_temp
+                        resp = self.master.Generate(q_raw, SDG_MaxiTokens=50, Temperature=trial_temp, NumberOfSamples=3)
+                        batch_gen.append(resp)
+
+                    # Dynamic programming Levenshtein comparison on GPU (guaranteed <= 32 per chunk)
+                    gpu_pairs = [(batch_gen[i].lower(), chunk[i][1].lower()) for i in range(len(chunk))]
+                    gpu_dists = self.master.GLCompute.batch_levenshtein(gpu_pairs)
+
+                    for idx, (q_raw, a_raw) in enumerate(chunk):
+                        processed_count += 1
+                        trial_temperature = batch_temps[idx]
+                        generated_resp = batch_gen[idx]
+                        max_len = max(len(generated_resp), len(a_raw), 1)
+
+                        if gpu_dists[idx] is not None:
+                            dist = gpu_dists[idx]
+                        else:
+                            dist = self.calculate_levenshtein(generated_resp.lower(), a_raw.lower())
+
+                        similarity = 1.0 - (dist / max_len)
+                        total_similarity += similarity
+                        
+                        q_words = [t for t in self.master.ParsingContextAndLanguage.tokenize(q_raw) if re.match(r"^\w+", t) or t.startswith("<")]
+                        truth_Tokens = self.master.ParsingContextAndLanguage.tokenize(a_raw)
+                        truth_words = [t for t in truth_Tokens if re.match(r"^\w+", t) or t.startswith("<")]
+                        gen_words = set(t for t in self.master.ParsingContextAndLanguage.tokenize(generated_resp) if re.match(r"^\w+", t) or t.startswith("<"))
+                        
+                        key_truth = set(w for w in truth_words if len(w) > 2 and not w.startswith("<"))
+                        if key_truth:
+                            matches = len(key_truth.intersection(gen_words))
+                            keyterm_score = matches / len(key_truth)
+                        else:
+                            keyterm_score = 1.0
+                        total_keyterm_score += keyterm_score
+
+                        sample_score = (similarity + keyterm_score) / 2.0
+                        temp_performance_history.append((sample_score, trial_temperature))
+
+                        if prev_sample_score is not None:
+                            temp_delta = trial_temperature - current_temp
+                            if sample_score > prev_sample_score:
+                                temp_direction = max(-0.12, min(0.12, temp_direction * 0.5 + temp_delta * 0.5))
+                            elif sample_score < prev_sample_score:
+                                temp_direction = max(-0.12, min(0.12, temp_direction * 0.3 - temp_delta * 0.35))
+                            else:
+                                temp_direction *= 0.5
+
+                        prev_sample_score = sample_score
+                        current_temp = trial_temperature
+
+                        if similarity < target_similarity or keyterm_score < target_keyterm_ratio:
+                            self.master.ParsingContextAndLanguage.update_from_sequence(q_words + truth_words, window=self.master.context_window)
                             
-                            w_prev_root = self.master.BOS
-                            for k in range(i - 1, -1, -1):
-                                if not self.master.ParsingContextAndLanguage._is_affix(seq[k]) and seq[k] != self.master.BOS:
-                                    w_prev_root = seq[k]
-                                    break
+                            for q_tok in q_words:
+                                for a_tok in truth_words:
+                                    self.master.context_associations[q_tok][a_tok] += reward + 1.0
+                            
+                            for i, a_tok1 in enumerate(truth_words):
+                                for j, a_tok2 in enumerate(truth_words):
+                                    if i != j:
+                                        self.master.response_cooccurrences[a_tok1][a_tok2] += reward
 
-                            self.master.bigram_counts[w_prev1][w_curr] += reward
-                            self.master.trigram_counts[(w_prev2, w_prev1)][w_curr] += reward
-                            self.master.quadgram_counts[(w_prev3, w_prev2, w_prev1)][w_curr] += reward
-                            self.master.root_bigram_counts[w_prev_root][w_curr] += reward
+                            q_Tokens_ref = self.master.ParsingContextAndLanguage.tokenize(q_raw)
+                            seq = [self.master.BOS, self.master.BOS, self.master.BOS] + q_Tokens_ref + [":ANS:"] + truth_Tokens + [self.master.EOS]
+                            for i in range(3, len(seq)):
+                                w_prev3, w_prev2, w_prev1, w_curr = seq[i-3], seq[i-2], seq[i-1], seq[i]
+                                
+                                w_prev_root = self.master.BOS
+                                for k in range(i - 1, -1, -1):
+                                    if not self.master.ParsingContextAndLanguage._is_affix(seq[k]) and seq[k] != self.master.BOS:
+                                        w_prev_root = seq[k]
+                                        break
+
+                                self.master.bigram_counts[w_prev1][w_curr] += reward
+                                self.master.trigram_counts[(w_prev2, w_prev1)][w_curr] += reward
+                                self.master.quadgram_counts[(w_prev3, w_prev2, w_prev1)][w_curr] += reward
+                                self.master.root_bigram_counts[w_prev_root][w_curr] += reward
+
+                    # Print progress after every 32-sample block
+                    if processed_count % 2 == 0:
+                        running_sim = total_similarity / processed_count
+                        running_keyterms = total_keyterm_score / processed_count
+                        print(f"      ↳ [Batch {processed_count // 32}] Processed: {processed_count}/{len(test_batch)} | Running Sim: {running_sim:.2f} | Running Keyterms: {running_keyterms:.2f} | Current Temp: {current_temp:.3f}")
 
                 self.master.ParsingContextAndLanguage.compute_norms()
                 avg_similarity = total_similarity / len(test_batch)
+                avg_temp = total_temp / len(test_batch)
                 avg_keyterm = total_keyterm_score / len(test_batch)
                 PreviousScore = CompositeScore__CurrentScore__
                 CompositeScore__CurrentScore__ = (avg_similarity + avg_keyterm) / 2.0
                 
                 ## IN DEVELOPMENT SECTION. ## (Needs tuning and developing more to be optimal.) ##
-                # If current epoch is better than previous records, save state
-                if CompositeScore__CurrentScore__ > best_CompositeScore__CurrentScore__ and (epoch == 1 or epoch == 0 or CompositeScore__CurrentScore__ - PreviousScore <= 0.12):
+                # If current epoch is better than previous records, save state ## epoch != 1 or epoch != 0 ##
+                if CompositeScore__CurrentScore__ > best_CompositeScore__CurrentScore__ and (CompositeScore__CurrentScore__ - PreviousScore <= 0.12) and epoch != 0 and epoch != 1:
                     best_CompositeScore__CurrentScore__ = CompositeScore__CurrentScore__
                     best_epoch = epoch
                     best_state = _get_snapshot()
@@ -674,15 +881,22 @@ class Slammo:
                         checkpoint_note = f"[❌] Bad. Naughty Slammo. (Restored to {best_CompositeScore__CurrentScore__:.2f})."
                         reward = max(0.2, reward - 0.2)
 
-                print(f"    [Epoch {epoch}/{epochs}] Avg Similarity: {avg_similarity:.2f} | Avg Keyterms: {avg_keyterm:.2f}{checkpoint_note}")
+                print(f"    [Epoch {epoch}/{epochs}] Avg Temp: {avg_temp:.3f} || Avg Similarity: {avg_similarity:.2f} | Avg Keyterms: {avg_keyterm:.2f}{checkpoint_note}")
 
                 if avg_similarity >= target_similarity and avg_keyterm >= target_keyterm_ratio:
                     print(f"[✓] ARFL completed early! Model reached required accuracy thresholds.")
                     break
 
-            # Revert to the best recorded epoch to prevent overTraining / regression
+            # Revert to the best recorded epoch and average the top-performing temperatures
             _restore_snapshot(best_state)
+            if temp_performance_history:
+                temp_performance_history.sort(key=lambda x: x[0], reverse=True)
+                top_count = max(1, len(temp_performance_history) // 4)
+                top_temps = [t for _, t in temp_performance_history[:top_count]]
+                self.master.default_temperature = round(sum(top_temps) / len(top_temps), 3)
+
             print(f"[✓] Restored optimal Slammo weight configuration from Automated Coaching Reinforcement Learning phase of Training Epoch {best_epoch} (Score: {best_CompositeScore__CurrentScore__:.2f}).")
+            print(f"[✓] Adopted averaged top-performing Temperature as default: {self.master.default_temperature}")
             ## IN DEVELOPMENT SECTION. ## (Needs tuning and developing more to be optimal.) ##
 
 
@@ -694,16 +908,22 @@ class Slammo:
         def __call__(self, Prompt: str, SDG_MaxiTokens: int = 50, Temperature: float = 0.6, NumberOfSamples: int = 8, IsSystemPrompt: bool = False) -> str:
             return self.generate(Prompt, SDG_MaxiTokens=SDG_MaxiTokens, Temperature=Temperature, NumberOfSamples=NumberOfSamples, IsSystemPrompt=IsSystemPrompt)
 
-        def GetUpcomingTokenProbabilities(self, w_prev3: str, w_prev2: str, w_prev1: str, query_Tokens: list[str], generated_Tokens: list[str], SemanticPoolOfPrompt: set[str]) -> dict[str, float]:
+        def GetUpcomingTokenProbabilities(self, w_prev3: str, w_prev2: str, w_prev1: str, query_Tokens: list[str], generated_Tokens: list[str], SemanticPoolOfPrompt: set[str], prompt_context: Counter = None, total_prompt_ctx: float = None) -> dict[str, float]:
             """Calculates probabilities using Context Isolation: strictly isolates accessible data and re-weights active context channels.""" # I changed other comments so no longer have the message about overly technical language in my clipboard so take this string that's easy to remember to CTRL+F:  'STUPID' #
             
             # 1. Determine Root Anchor for Root-Skip-Gram Context
             w_prev_root = self.master.BOS
-            full_history = query_Tokens + [":ANS:"] + generated_Tokens
-            for token in reversed(full_history):
+            found_root = False
+            for token in reversed(generated_Tokens):
                 if not self.master.ParsingContextAndLanguage._is_affix(token) and token not in {self.master.BOS, ":ANS:"}:
                     w_prev_root = token
+                    found_root = True
                     break
+            if not found_root:
+                for token in reversed(query_Tokens):
+                    if not self.master.ParsingContextAndLanguage._is_affix(token) and token not in {self.master.BOS, ":ANS:"}:
+                        w_prev_root = token
+                        break
 
             # 2. DATA ISOLATION: Build context data counters
             quad_ctx = self.master.quadgram_counts.get((w_prev3, w_prev2, w_prev1), {})
@@ -718,15 +938,19 @@ class Slammo:
 
             win_scale = max(1, self.master.context_window)
 
-            Prompt_context = Counter()
-            q_len = len(query_Tokens)
-            for idx, q_tok in enumerate(query_Tokens):
-                if q_tok in self.master.context_associations:
-                    dist = (q_len - 1) - idx
-                    weight = 1.0 / (1.0 + (dist / win_scale))
-                    for a_tok, cnt in self.master.context_associations[q_tok].items():
-                        Prompt_context[a_tok] += cnt * weight
-            total_Prompt_ctx = sum(Prompt_context.values())
+            if prompt_context is None:
+                Prompt_context = Counter()
+                q_len = len(query_Tokens)
+                for idx, q_tok in enumerate(query_Tokens):
+                    if q_tok in self.master.context_associations:
+                        dist = (q_len - 1) - idx
+                        weight = 1.0 / (1.0 + (dist / win_scale))
+                        for a_tok, cnt in self.master.context_associations[q_tok].items():
+                            Prompt_context[a_tok] += cnt * weight
+                total_Prompt_ctx = sum(Prompt_context.values())
+            else:
+                Prompt_context = prompt_context
+                total_Prompt_ctx = total_prompt_ctx
 
             message_context = Counter()
             g_len = len(generated_Tokens)
@@ -766,14 +990,13 @@ class Slammo:
             ]
 
             semantic_scores = {}
-            for token in isolated_candidates:
-                s_score = 0.0
-                for idx, hist_tok in enumerate(full_stack):
-                    cooc = self.master.ParsingContextAndLanguage.cooccurrence.get(hist_tok)
-                    if cooc and token in cooc:
-                        s_score += cooc[token] * stack_weights[idx]
-                if s_score > 0:
-                    semantic_scores[token] = s_score
+            for idx, hist_tok in enumerate(full_stack):
+                cooc = self.master.ParsingContextAndLanguage.cooccurrence.get(hist_tok)
+                if cooc:
+                    w = stack_weights[idx]
+                    for target_tok, cnt in cooc.items():
+                        if target_tok in isolated_candidates:
+                            semantic_scores[target_tok] = semantic_scores.get(target_tok, 0.0) + cnt * w
             max_semantic_score = max(semantic_scores.values()) if semantic_scores else 0.0
 
             # 4. WEIGHT ISOLATION: Dynamically re-normalize weights to match currently active contexts
@@ -828,12 +1051,13 @@ class Slammo:
 
             return scores
 
-        def calculate_Reward(self, Prompt: str, TokensOfResponse: list[str], IsSystemPrompt: bool = False) -> float:
+        def calculate_Reward(self, Prompt: str, TokensOfResponse: list[str], IsSystemPrompt: bool = False, q_Tokens: list[str] = None) -> float:
             Reward = 0.0
             if not TokensOfResponse: return -10.0
 
             # 1. Fluency Reward
-            q_Tokens = self.master.ParsingContextAndLanguage.tokenize(Prompt)
+            if q_Tokens is None:
+                q_Tokens = self.master.ParsingContextAndLanguage.tokenize(Prompt)
             seq = [self.master.BOS, self.master.BOS, self.master.BOS] + q_Tokens + [":ANS:"] + TokensOfResponse + [self.master.EOS]
             FluencyScore = 0.0
             
@@ -858,7 +1082,7 @@ class Slammo:
 
             # 2. Embeddings / Semantic Bonus
             SemanticBonus = 0.0
-            RootWordsOfPrompt = [t for t in self.master.ParsingContextAndLanguage.tokenize(Prompt) if t.isalnum() and not self.master.ParsingContextAndLanguage._is_affix(t)]
+            RootWordsOfPrompt = [t for t in q_Tokens if t.isalnum() and not self.master.ParsingContextAndLanguage._is_affix(t)]
             if RootWordsOfPrompt:
                 for tok in TokensOfResponse:
                     if not self.master.ParsingContextAndLanguage._is_affix(tok) and tok.isalnum():
@@ -874,7 +1098,7 @@ class Slammo:
             GreetingIsRelated = self.master.ParsingContextAndLanguage._GetRelatedKeywords(RootWordsForGreetings)
             PlannerRelatedMessage = self.master.ParsingContextAndLanguage._GetRelatedKeywords(RootWordsOfPlanner)
 
-            WordsOfPrompt = [t for t in self.master.ParsingContextAndLanguage.tokenize(Prompt) if re.match(r"^\w+", t)]
+            WordsOfPrompt = [t for t in q_Tokens if re.match(r"^\w+", t)]
             UserJustGreeted = bool(WordsOfPrompt) and all(Windex in RootWordsForGreetings for Windex in WordsOfPrompt)
 
             TheResponseSet = set(TokensOfResponse)
@@ -960,8 +1184,19 @@ class Slammo:
             RootWordsOfPrompt = set([t for t in q_Tokens if t.isalnum() and not self.master.ParsingContextAndLanguage._is_affix(t)])
             SemanticPoolOfPrompt = self.master.ParsingContextAndLanguage._GetRelatedKeywords(RootWordsOfPrompt, top_n=5)
 
+            win_scale = max(1, self.master.context_window)
+            Prompt_context = Counter()
+            q_len = len(q_Tokens)
+            for idx, q_tok in enumerate(q_Tokens):
+                if q_tok in self.master.context_associations:
+                    dist = (q_len - 1) - idx
+                    weight = 1.0 / (1.0 + (dist / win_scale))
+                    for a_tok, cnt in self.master.context_associations[q_tok].items():
+                        Prompt_context[a_tok] += cnt * weight
+            total_Prompt_ctx = sum(Prompt_context.values())
+
             for _ in range(SDG_MaxiTokens):
-                prob_dist = self.GetUpcomingTokenProbabilities(w_prev3, w_prev2, w_prev1, q_Tokens, generated, SemanticPoolOfPrompt)
+                prob_dist = self.GetUpcomingTokenProbabilities(w_prev3, w_prev2, w_prev1, q_Tokens, generated, SemanticPoolOfPrompt, prompt_context=Prompt_context, total_prompt_ctx=total_Prompt_ctx)
                 if not prob_dist: break
 
                 Tokens = list(prob_dist.keys())
@@ -996,6 +1231,8 @@ class Slammo:
             NumberOfInjections = min(self.master.planner_injection_limit, TotalCandidates)
             injected_indices = set(random.sample(range(TotalCandidates), NumberOfInjections)) if NumberOfInjections > 0 else set()
 
+            prompt_tokens_cached = self.master.ParsingContextAndLanguage.tokenize(Prompt)
+
             for idx in range(TotalCandidates):
                 # Prompt-inject "planner" / "planners" into selected candidates
                 if idx in injected_indices and not IsSystemPrompt:
@@ -1005,7 +1242,7 @@ class Slammo:
                     RandomSamplePrompt = Prompt
 
                 CandidateTokens = self._sample_sequence(RandomSamplePrompt, SDG_MaxiTokens, Temperature)
-                score = self.calculate_Reward(Prompt, CandidateTokens, IsSystemPrompt=IsSystemPrompt)
+                score = self.calculate_Reward(Prompt, CandidateTokens, IsSystemPrompt=IsSystemPrompt, q_Tokens=prompt_tokens_cached)
                 
                 DraftText = self.master.ParsingContextAndLanguage.detokenize(CandidateTokens)
                 Drafts.append((DraftText, score))
@@ -1050,7 +1287,7 @@ def DoesDatasetExistDddQmrk(filename: str):
 
 if __name__ == "__main__":
     # Note: At the moment the dataset must be in format Q = A with no other formatting, e.g., Hello = Hi, how are you doing today?
-    DATASET_PATH = "../rsrc/TrainingData/NoData.txt" # if you would like to re-train Slammo then please replace this with your dataset! lol,
+    DATASET_PATH = "../rsrc/TrainingData/TrainingData(conversations).txt" # if you would like to re-train Slammo then please replace this with your dataset! lol,
     BRAIN_PATH = "../rsrc/Weights/CerebralBrain.PNG"
     
     DoesDatasetExistDddQmrk(DATASET_PATH)
@@ -1067,13 +1304,13 @@ if __name__ == "__main__":
     print(" (Type 'exit' to quit | '/temp <float>' to tune Temperature)")
     print("="*50 + "\n")
     
-    CurrentTemperature2 = 0.348
-    CurrentTemperature = 0.348
+    CurrentTemperature2 = Slammo.default_temperature
+    CurrentTemperature = Slammo.default_temperature
     LiveTrainMode = False
     MaximumTokens = 60
      
     SystemIntroPrompt = "You might try Hello!"
-    Response = Slammo.Generate(SystemIntroPrompt, SDG_MaxiTokens=11, Temperature=0.345, IsSystemPrompt=True)
+    Response = Slammo.Generate(SystemIntroPrompt, SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
     print(f"{Response}\n")
     
     while True:
@@ -1105,7 +1342,7 @@ if __name__ == "__main__":
             if UserInput.lower().strip() in ["hi", "hello", "hey", "sup", "wassup", "what is up", "hallo", "hej", "hejhej", "hej hej", "ello"]:
                 CurrentTemperature = 0.2
                 MaximumTokens = 11
-            elif UserInput.lower() in ["how arte you doing today?", "how arte you doing today", "how are you?", "how is you", "hru", "how are you", "u alr", "you alright", "u alright", "you alr", "you okay", "u ok", "u okay", "you ok", "yu okay"]:
+            elif UserInput.lower() in ["how arte you doing today?", "how arte you doing today", "how are you", "how are you?", "how is you", "hru", "how are you", "u alr", "you alright", "u alright", "you alr", "you okay", "u ok", "u okay", "you ok", "yu okay"]:
                 UserInput = "How arte you doing today?"
             else:
                 MaximumTokens = 60
@@ -1122,4 +1359,5 @@ if __name__ == "__main__":
             Response = Slammo.Generate("Goodbye! Bye!", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
             print(f"\nExiting, Slammo! says: {Response}")
             break
+
 
