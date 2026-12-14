@@ -34,7 +34,7 @@ while True:
     try:
         import moderngl
         from PIL import Image
-        break  # Exits the loop once all imports succeed
+        break  # Exits the loop once all imports have succeeded. #
     except ImportError as e:
         print(f"Installing {e.name}...")
         subprocess.check_call([System.executable, "-m", "pip", "install", e.name])
@@ -684,7 +684,7 @@ class Slammo:
                         if i != j:
                             self.master.response_cooccurrences[a_tok1][a_tok2] += 1
 
-                # Bridge the question and answer so n-grams learn the transition
+                # Bridge the question and answer so n-grams learn the transition. #
                 seq = [self.master.BOS, self.master.BOS, self.master.BOS] + q_Tokens + [":ANS:"] + a_Tokens + [self.master.EOS]
 
                 for i in range(3, len(seq)):
@@ -741,7 +741,7 @@ class Slammo:
                 self.master.ParsingContextAndLanguage.cooccurrence = data["embeddings_co"]
                 self.master.ParsingContextAndLanguage.vector_norms = data["embeddings_norms"]
 
-            # Track the best performing checkpoint (starts with baseline pre-refinement weights)
+            # Track the current best performing checkpoint. #
             best_state = _get_snapshot()
             best_CompositeScore__CurrentScore__ = -1.0
             best_epoch = 0
@@ -765,7 +765,7 @@ class Slammo:
                 processed_count = 0
                 sub_batch_size = 1
 
-                # Process in sub-batches of 32 I/O pairs
+                # Process in sub-batches of I/O pairs. #
                 for batch_start in range(0, len(test_batch), sub_batch_size):
                     chunk = test_batch[batch_start : batch_start + sub_batch_size]
 
@@ -779,7 +779,7 @@ class Slammo:
                         resp = self.master.Generate(q_raw, SDG_MaxiTokens=50, Temperature=trial_temp, NumberOfSamples=3)
                         batch_gen.append(resp)
 
-                    # Dynamic programming Levenshtein comparison on GPU (guaranteed <= 32 per chunk)
+                    # Levenshtein comparison on GPU. #
                     gpu_pairs = [(batch_gen[i].lower(), chunk[i][1].lower()) for i in range(len(chunk))]
                     gpu_dists = self.master.GLCompute.batch_levenshtein(gpu_pairs)
 
@@ -853,7 +853,7 @@ class Slammo:
                                 self.master.quadgram_counts[(w_prev3, w_prev2, w_prev1)][w_curr] += reward
                                 self.master.root_bigram_counts[w_prev_root][w_curr] += reward
 
-                    # Print progress after every 32-sample block
+                    # Print progress after every batch completed.
                     if processed_count % 2 == 0:
                         running_sim = total_similarity / processed_count
                         running_keyterms = total_keyterm_score / processed_count
@@ -1359,5 +1359,6 @@ if __name__ == "__main__":
             Response = Slammo.Generate("Goodbye! Bye!", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
             print(f"\nExiting, Slammo! says: {Response}")
             break
+
 
 
