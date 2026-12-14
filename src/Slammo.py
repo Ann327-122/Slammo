@@ -34,7 +34,7 @@ while True:
     try:
         import moderngl
         from PIL import Image
-        break  # Exits the loop once all imports have succeeded. #
+        break  # Exits the loop once all imports succeed
     except ImportError as e:
         print(f"Installing {e.name}...")
         subprocess.check_call([System.executable, "-m", "pip", "install", e.name])
@@ -1274,10 +1274,10 @@ class Slammo:
 # =====================================================================
 # Create sample training data if it doesn't exist loll.
 # =====================================================================
-def DoesDatasetExistDddQmrk(filename: str):
-    if not os.path.exists(filename):
-        print(f"[*] Creating default Training dataset: '{filename}'...")
-        with open(filename, "w", encoding="utf-8") as f:
+def DoesDatasetExistDddQmrk(Filename: str):
+    if not os.path.exists(Filename):
+        print(f"[*] Creating default Training dataset: '{Filename}'...")
+        with open(Filename, "w", encoding="utf-8") as f:
             f.write(PlaceholderDataset)
 
 
@@ -1288,7 +1288,16 @@ def DoesDatasetExistDddQmrk(filename: str):
 if __name__ == "__main__":
     # Note: At the moment the dataset must be in format Q = A with no other formatting, e.g., Hello = Hi, how are you doing today?
     DATASET_PATH = "../rsrc/TrainingData/TrainingData(conversations).txt" # if you would like to re-train Slammo then please replace this with your dataset! lol,
+    ALT_DATASET_PATH = "rsrc/TrainingData/TrainingData(conversations).txt"
     BRAIN_PATH = "../rsrc/Weights/CerebralBrain.PNG"
+    ALT_BRAIN_PATH = "rsrc/Weights/CerebralBrain.PNG"
+    
+    ## Really horrible workaround to be fixed later: ##
+    
+    if os.path.exists(ALT_DATASET_PATH) :
+        DATASET_PATH = ALT_DATASET_PATH
+    if os.path.exists(ALT_BRAIN_PATH) :
+        BRAIN_PATH = ALT_BRAIN_PATH
     
     DoesDatasetExistDddQmrk(DATASET_PATH)
 
