@@ -15,6 +15,11 @@ And no, Slammo is not an N-Gram!!!
 * @Licence         : MIT
 * @Contributing    : Contribute.md (X)
 * @Status          : In development.
+* @Version         : v1.0.0 (External)
+
+### Internal trackers: ###
+1. SLMB v1
+2. ~v1.0.4
 '''
 
 ##### .END OF INTRO. ##### /
@@ -65,6 +70,8 @@ TODO:
     - 4 - Code cleanup and commenting. (Kinda done, refactored file to be a _LITTLE BIT_ better, more Object-Orientated, but still lot's of issues with snake_case, clarity and stuff, And also with K.I.S.S.)
 
     - 5 - Holy crap, more commenting needs to be done here loll.
+    
+    - 6 - Add a Contributing-related document.
 
 '''
 
