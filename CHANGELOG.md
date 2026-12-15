@@ -14,6 +14,8 @@ meaning it had a huge Remote Code Execution risk if using 3rd party weights.
 
 3. Old weights converted to new format.
 
+4. Updated the header message that appears at the start of the chat to mention the disclaimer.
+
 ---
 
 
