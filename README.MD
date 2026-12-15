@@ -32,7 +32,14 @@ To re-train Slammo:
  3. Navigate to ```src/Slammo.py```, open it for editing and locate the ```'DATASET_PATH'``` declaration, change ```NoData.txt``` to the name of your training data file.
 
 # DISCLAIMER:
-Never run Slammo from untrusted third parties and especially use caution when using 3rd party weights.
+1. Never run Slammo from untrusted third parties and especially use caution when using 3rd party weights.
+2. Slammo itself does not have a content filter or intentional alignment of any kind as of right now, please do not use Slammo if you feel you are at risk of being affected by content Slammo may generate.
+'Risky' content Slammo _can_ generate _may_ include but is not limited to:
+> - Harmful language and profanity.
+> - Written Violence and gore.
+> - Threat.
+
+3. Obviously, Slammo is a very small model and **will** hallucinate often, please do not use Slammo for advice, therapy, or formal diagnosis'.
 
 ---
 
