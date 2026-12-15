@@ -30,6 +30,10 @@ To re-train Slammo:
  1. Navigate to ```rsrc/TrainingData/``` and place your training data text file in there, (You _may_ delete ```NoData.txt``` if you so wish, as long as another takes its place.)
  2. Navigate to ```rsrc/Weights/``` and delete, or rename ```CerebralBrain.PNG```,
  3. Navigate to ```src/Slammo.py```, open it for editing and locate the ```'DATASET_PATH'``` declaration, change ```NoData.txt``` to the name of your training data file.
+
+# DISCLAIMER:
+Never run Slammo from untrusted third parties and especially use caution when using 3rd party weights.
+
 ---
 
 <sub> _PLEASE NOTE: SLAMMO IS CURRENTLY IN DEVELOPMENT AND THINGS WITHIN THIS FILE ARE SUBJECT TO CHANGE._ </sub>
