@@ -25,7 +25,6 @@ import math
 import random
 import datetime
 from collections import defaultdict, Counter
-import pickle
 import struct
 import subprocess
 import sys as System
@@ -512,23 +511,121 @@ class Slammo:
     class BrainGeneration:
         def __init__(self, master: "Slammo"):
             self.master = master
+        
+        def WritingForBrainFormat(self) -> bytes:
+            def _write_str(buf: bytearray, text: str):
+                encoded = text.encode("utf-8")
+                buf.extend(struct.pack(">I", len(encoded)))
+                buf.extend(encoded)
+                
+            def _write_counter(buf: bytearray, counter: dict):
+                buf.extend(struct.pack(">I", len(counter)))
+                for key, val in counter.items():
+                    _write_str(buf, key)
+                    buf.extend(struct.pack(">d", float(val)))
+                    
+            def _write_nested_counter(buf: bytearray, table: dict, key_arity: int):
+                buf.extend(struct.pack(">I", len(table)))
+                for key, inner_counter in table.items():
+                    if key_arity == 1:
+                        _write_str(buf, key)
+                    else:
+                        for part in key:
+                            _write_str(buf, part)
+                    _write_counter(buf, inner_counter)
+
+            buf = bytearray(b"SLMB\x01")
+            buf.extend(struct.pack(">Qd", int(self.master.total_words), float(self.master.default_temperature)))
+            _write_counter(buf, self.master.unigram_counts)
+            _write_nested_counter(buf, self.master.bigram_counts, 1)
+            _write_nested_counter(buf, self.master.trigram_counts, 2)
+            _write_nested_counter(buf, self.master.quadgram_counts, 3)
+            _write_nested_counter(buf, self.master.root_bigram_counts, 1)
+            _write_nested_counter(buf, self.master.context_associations, 1)
+            _write_nested_counter(buf, self.master.response_cooccurrences, 1)
+            _write_nested_counter(buf, self.master.ParsingContextAndLanguage.cooccurrence, 1)
+            _write_counter(buf, self.master.ParsingContextAndLanguage.vector_norms)
+            return bytes(buf)
+
+        def ReadingForBrainFormat(self, Payload: bytes) -> dict:
+            def _read_str(mv: memoryview, pos: int) -> tuple[str, int]:
+                if pos + 4 > len(mv):
+                    raise ValueError("Truncated string length.")
+                length = struct.unpack_from(">I", mv, pos)[0]
+                pos += 4
+                if pos + length > len(mv):
+                    raise ValueError("Truncated string data.")
+                text = bytes(mv[pos : pos + length]).decode("utf-8")
+                return text, pos + length
+
+            def _read_counter(mv: memoryview, pos: int) -> tuple[Counter, int]:
+                if pos + 4 > len(mv):
+                    raise ValueError("Truncated counter header.")
+                count = struct.unpack_from(">I", mv, pos)[0]
+                pos += 4
+                if pos + count * 12 > len(mv):
+                    raise ValueError("Corrupted counter length.")
+                counter = Counter()
+                for _ in range(count):
+                    key, pos = _read_str(mv, pos)
+                    if pos + 8 > len(mv):
+                        raise ValueError("Truncated counter value.")
+                    val = struct.unpack_from(">d", mv, pos)[0]
+                    pos += 8
+                    counter[key] = val
+                return counter, pos
+
+            def _read_nested_counter(mv: memoryview, pos: int, key_arity: int) -> tuple[defaultdict, int]:
+                if pos + 4 > len(mv):
+                    raise ValueError("Truncated table header.")
+                count = struct.unpack_from(">I", mv, pos)[0]
+                pos += 4
+                min_entry_size = (4 * key_arity) + 4
+                if pos + count * min_entry_size > len(mv):
+                    raise ValueError("Corrupted table length.")
+                table = defaultdict(Counter)
+                for _ in range(count):
+                    if key_arity == 1:
+                        key, pos = _read_str(mv, pos)
+                    else:
+                        parts = []
+                        for _ in range(key_arity):
+                            part, pos = _read_str(mv, pos)
+                            parts.append(part)
+                        key = tuple(parts)
+                    inner_counter, pos = _read_counter(mv, pos)
+                    table[key] = inner_counter
+                return table, pos
+
+            mv = memoryview(Payload)
+            if len(mv) < 21 or bytes(mv[:5]) != b"SLMB\x01":
+                raise ValueError("Invalid or legacy brain format (expected SLMB v1).")
+
+            pos = 5
+            total_words, default_temperature = struct.unpack_from(">Qd", mv, pos)
+            pos += 16
+
+            unigram, pos = _read_counter(mv, pos)
+            bigram, pos = _read_nested_counter(mv, pos, 1)
+            trigram, pos = _read_nested_counter(mv, pos, 2)
+            quadgram, pos = _read_nested_counter(mv, pos, 3)
+            root_bi, pos = _read_nested_counter(mv, pos, 1)
+            ctx_assoc, pos = _read_nested_counter(mv, pos, 1)
+            resp_cooc, pos = _read_nested_counter(mv, pos, 1)
+            emb_co, pos = _read_nested_counter(mv, pos, 1)
+            emb_norms, pos = _read_counter(mv, pos)
+
+            return {
+                "unigram_counts": unigram, "bigram_counts": bigram,
+                "trigram_counts": trigram, "quadgram_counts": quadgram,
+                "root_bigram_counts": root_bi, "context_associations": ctx_assoc,
+                "response_cooccurrences": resp_cooc, "total_words": total_words,
+                "embeddings_co": emb_co, "embeddings_norms": dict(emb_norms),
+                "default_temperature": default_temperature,
+            }
 
         def ConstructBrain(self, FilePath: str = "Brain/CerebralBrain.PNG"):
-            BrainData = {
-                "unigram_counts": self.master.unigram_counts,
-                "bigram_counts": self.master.bigram_counts,
-                "trigram_counts": self.master.trigram_counts,
-                "quadgram_counts": self.master.quadgram_counts,
-                "root_bigram_counts": self.master.root_bigram_counts,
-                "context_associations": self.master.context_associations,
-                "response_cooccurrences": self.master.response_cooccurrences,
-                "total_words": self.master.total_words,
-                "embeddings_co": self.master.ParsingContextAndLanguage.cooccurrence,
-                "embeddings_norms": self.master.ParsingContextAndLanguage.vector_norms,
-                "default_temperature": self.master.default_temperature
-            }
-            
-            RawBytes = pickle.dumps(BrainData, protocol=5)
+            RawBytes = self.WritingForBrainFormat()
             Payload = struct.pack(">I", len(RawBytes)) + RawBytes
             
             TotalPixels = math.ceil(len(Payload) / 3)
@@ -551,9 +648,10 @@ class Slammo:
                 PixelBytes = Img.tobytes()
                 
                 DataLen = struct.unpack(">I", PixelBytes[:4])[0]
+                if 4 + DataLen > len(PixelBytes):
+                    raise ValueError("Invalid brain payload length.")
                 Payload = PixelBytes[4 : 4 + DataLen]
-                
-                BrainData = pickle.loads(Payload)
+                BrainData = self.ReadingForBrainFormat(Payload)
                 
                 self.master.unigram_counts = BrainData["unigram_counts"]
                 self.master.bigram_counts = BrainData["bigram_counts"]
@@ -567,7 +665,7 @@ class Slammo:
                 self.master.ParsingContextAndLanguage.vector_norms = BrainData["embeddings_norms"]
                 self.master.ParsingContextAndLanguage._cos_cache.clear()
                 self.master.ParsingContextAndLanguage._keywords_cache.clear()
-                self.master.default_temperature = BrainData.get("default_temperature", 0.348)
+                self.master.default_temperature = BrainData["default_temperature"]
                 self.master.trained = True
                 
                 print(f"[✓] UPLOADED SLAMMO'S BRAIN FROM: {FilePath}!")
@@ -718,28 +816,30 @@ class Slammo:
             target_similarity = DefaultTargetSimilarity 
             target_keyterm_ratio = DefaultTargetKeytermRatio 
             
-            def _get_snapshot() -> bytes:
-                return pickle.dumps({
-                    "bigram_counts": self.master.bigram_counts,
-                    "trigram_counts": self.master.trigram_counts,
-                    "quadgram_counts": self.master.quadgram_counts,
-                    "root_bigram_counts": self.master.root_bigram_counts,
-                    "context_associations": self.master.context_associations,
-                    "response_cooccurrences": self.master.response_cooccurrences,
-                    "embeddings_co": self.master.ParsingContextAndLanguage.cooccurrence,
-                    "embeddings_norms": self.master.ParsingContextAndLanguage.vector_norms,
-                }, protocol=5)
+            def _copy_nested_counter(table: defaultdict) -> defaultdict:
+                return defaultdict(Counter, {k: Counter(v) for k, v in table.items()})
 
-            def _restore_snapshot(snapshot: bytes):
-                data = pickle.loads(snapshot)
-                self.master.bigram_counts = data["bigram_counts"]
-                self.master.trigram_counts = data["trigram_counts"]
-                self.master.quadgram_counts = data["quadgram_counts"]
-                self.master.root_bigram_counts = data["root_bigram_counts"]
-                self.master.context_associations = data["context_associations"]
-                self.master.response_cooccurrences = data["response_cooccurrences"]
-                self.master.ParsingContextAndLanguage.cooccurrence = data["embeddings_co"]
-                self.master.ParsingContextAndLanguage.vector_norms = data["embeddings_norms"]
+            def _get_snapshot() -> dict:
+                return {
+                    "bigram_counts": _copy_nested_counter(self.master.bigram_counts),
+                    "trigram_counts": _copy_nested_counter(self.master.trigram_counts),
+                    "quadgram_counts": _copy_nested_counter(self.master.quadgram_counts),
+                    "root_bigram_counts": _copy_nested_counter(self.master.root_bigram_counts),
+                    "context_associations": _copy_nested_counter(self.master.context_associations),
+                    "response_cooccurrences": _copy_nested_counter(self.master.response_cooccurrences),
+                    "embeddings_co": _copy_nested_counter(self.master.ParsingContextAndLanguage.cooccurrence),
+                    "embeddings_norms": dict(self.master.ParsingContextAndLanguage.vector_norms),
+                }
+
+            def _restore_snapshot(snapshot: dict):
+                self.master.bigram_counts = _copy_nested_counter(snapshot["bigram_counts"])
+                self.master.trigram_counts = _copy_nested_counter(snapshot["trigram_counts"])
+                self.master.quadgram_counts = _copy_nested_counter(snapshot["quadgram_counts"])
+                self.master.root_bigram_counts = _copy_nested_counter(snapshot["root_bigram_counts"])
+                self.master.context_associations = _copy_nested_counter(snapshot["context_associations"])
+                self.master.response_cooccurrences = _copy_nested_counter(snapshot["response_cooccurrences"])
+                self.master.ParsingContextAndLanguage.cooccurrence = _copy_nested_counter(snapshot["embeddings_co"])
+                self.master.ParsingContextAndLanguage.vector_norms = dict(snapshot["embeddings_norms"])
 
             # Track the current best performing checkpoint. #
             best_state = _get_snapshot()
