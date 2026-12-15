@@ -42,7 +42,7 @@ To re-train Slammo:
 3. Obviously, Slammo is a very small model and **will** hallucinate often, please do not use Slammo for advice, therapy, or formal diagnosis'.
 
 
-#### _* NOTE: Please read the full `DISCLAIMER.md` document for the full list._
+#### _* NOTE: Please read the full `DISCLAIMERS.md` [here](DISCLAIMERS.md) document for the full list._
 
 ---
 
