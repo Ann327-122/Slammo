@@ -19,7 +19,7 @@ And no, Slammo is not an N-Gram!!!
 
 ### Internal trackers: ###
 1. SLMB v1
-2. ~v1.0.4
+2. ~v1.0.5
 '''
 
 ##### .END OF INTRO. ##### /
@@ -1416,7 +1416,8 @@ if __name__ == "__main__":
         Slammo.BrainGeneration.ConstructBrain(BRAIN_PATH)
 
     print("\n" + "="*50)
-    print(" Chat Session Initialized")
+    print(" Chat Session Initialized.")
+    print(" WARNING: Slammo is a small language model and WILL hallucinate, use with caution.\n 	Read `DISCLAIMERS.md` before using.")
     print(" (Type 'exit' to quit | '/temp <float>' to tune Temperature)")
     print("="*50 + "\n")
     
