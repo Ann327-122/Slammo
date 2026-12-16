@@ -19,7 +19,7 @@ And no, Slammo is not an N-Gram!!!
 
 ### Internal trackers: ###
 1. SLMB v1
-2. ~v1.0.8
+2. ~v1.0.9
 '''
 
 ##### .END OF INTRO. ##### /
