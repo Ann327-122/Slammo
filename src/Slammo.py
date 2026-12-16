@@ -15,11 +15,12 @@ And no, Slammo is not an N-Gram!!!
 * @Licence         : MIT
 * @Contributing    : Contribute.md (X)
 * @Status          : In development.
-* @Version         : v1.1.0 (Release)
+* @Version         : v1.1.0 (Pre-release)
 
 ### Internal trackers: ###
 1. SLMB v1
 2. ~v1.1.0
+3. pyinstaller.exe --onefile --windowed --icon="../icon/Slammo!Logo.ico" Slammo.py
 '''
 
 ##### .END OF INTRO. ##### /
@@ -682,10 +683,10 @@ class Slammo:
                 self.master.default_temperature = BrainData["default_temperature"]
                 self.master.trained = True
                 
-                print(f"[✓] UPLOADED SLAMMO'S BRAIN FROM: {FilePath}!")
+                print(f"\033[93m[✓] UPLOADED SLAMMO'S BRAIN FROM: {FilePath}!\033[0m")
                 return True
             except Exception as e:
-                print(f"[!] FAILED TO UPLOAD SLAMMO'S BRAIN: {e}")
+                print(f"\033[93m[!] FAILED TO UPLOAD SLAMMO'S BRAIN: {e}\033[0m")
                 return False
 
     class Training:
@@ -713,7 +714,7 @@ class Slammo:
 
         def train(self, file_path: str):
             if not os.path.exists(file_path):
-                raise FileNotFoundError(f"Training file '{file_path}' not found.")
+                raise FileNotFoundError(f"\033[96mTraining file '{file_path}' not found.\033[0m")
 
             def _split_outside_code(line: str, sep: str = "=") -> list[str]:
                 TRIPLE_TICK = "`" * 3
@@ -776,7 +777,7 @@ class Slammo:
                     a = _format_in_memory(" = ".join(parts[1:]))
                     pairs.append((q, a))
 
-            print(f"[*] Training on {len(pairs)} conversational pairs...")
+            print(f"\033[93m[*] Training on {len(pairs)} conversational pairs...\033[0m")
 
             for q_text, a_text in pairs:
                 q_Tokens = self.master.ParsingContextAndLanguage.tokenize(q_text)
@@ -820,12 +821,12 @@ class Slammo:
 
             self.master.ParsingContextAndLanguage.compute_norms()
             self.master.trained = True
-            print(f"[✓] Initial Training complete. Vocabulary size: {len(self.master.unigram_counts)} Tokens.")
+            print(f"\033[93m[✓] Initial Training complete. Vocabulary size: {len(self.master.unigram_counts)} Tokens.\033[0m")
             self._refine_parameters(pairs, epochs=DefaultEpochs, sample_size=DefaultSampleSize)
 
         def _refine_parameters(self, pairs: list[tuple[str, str]], epochs: int = DefaultEpochs, sample_size: int = DefaultSampleSize):
-            print(f"[i] Unlike Loss, the values you see (excluding temperature) scale upwards. Target is a {DefaultTargetSimilarity} Similarity, and {DefaultTargetKeytermRatio} on Keyterms.")
-            print(f"[*] Starting ARFL phase... ({epochs} Geological Epoches.)")
+            print(f"\033[93m[i] Unlike Loss, the values you see (excluding temperature) scale upwards. Target is a {DefaultTargetSimilarity} Similarity, and {DefaultTargetKeytermRatio} on Keyterms.\033[0m")
+            print(f"\033[93m[*] Starting ARFL phase... ({epochs} Geological Epoches.)\033[0m")
             
             target_similarity = DefaultTargetSimilarity 
             target_keyterm_ratio = DefaultTargetKeytermRatio 
@@ -870,7 +871,7 @@ class Slammo:
             temp_performance_history = []
 
             for epoch in range(1, epochs + 1):
-                print(f"[*] Starting Epoch {epoch}/{epochs}...")
+                print(f"\033[93m[*] Starting Epoch {epoch}/{epochs}...\033[0m")
                 test_batch = random.sample(pairs, min(len(pairs), sample_size))
                 
                 total_similarity = 0.0
@@ -971,7 +972,7 @@ class Slammo:
                     if processed_count % 2 == 0:
                         running_sim = total_similarity / processed_count
                         running_keyterms = total_keyterm_score / processed_count
-                        print(f"      ↳ [Batch {processed_count // 32}] Processed: {processed_count}/{len(test_batch)} | Running Sim: {running_sim:.2f} | Running Keyterms: {running_keyterms:.2f} | Current Temp: {current_temp:.3f}")
+                        print(f"\033[92m      ↳ [Batch {processed_count // 32}] Processed: {processed_count}/{len(test_batch)} | Running Sim: {running_sim:.2f} | Running Keyterms: {running_keyterms:.2f} | Current Temp: {current_temp:.3f}\033[0m")
 
                 self.master.ParsingContextAndLanguage.compute_norms()
                 avg_similarity = total_similarity / len(test_batch)
@@ -986,19 +987,19 @@ class Slammo:
                     best_CompositeScore__CurrentScore__ = CompositeScore__CurrentScore__
                     best_epoch = epoch
                     best_state = _get_snapshot()
-                    checkpoint_note = " [★] Good Slammo! (Probably....)"
+                    checkpoint_note = "\033[93m [★] Good Slammo! (Probably....)\033[0m"
                     reward += 0.2
                 else:
                     checkpoint_note = ""
                     if CompositeScore__CurrentScore__ < (best_CompositeScore__CurrentScore__ - ScoreRestoreThresholder ):
                         _restore_snapshot(best_state)
-                        checkpoint_note = f"[❌] Bad. Naughty Slammo. (Restored to {best_CompositeScore__CurrentScore__:.2f})."
+                        checkpoint_note = f"\033[96m[❌] Bad. Naughty Slammo. (Restored to {best_CompositeScore__CurrentScore__:.2f}).\033[0m"
                         reward = max(0.2, reward - 0.2)
 
-                print(f"    [Epoch {epoch}/{epochs}] Avg Temp: {avg_temp:.3f} || Avg Similarity: {avg_similarity:.2f} | Avg Keyterms: {avg_keyterm:.2f}{checkpoint_note}")
+                print(f"\033[93m    [Epoch {epoch}/{epochs}] Avg Temp: {avg_temp:.3f} || Avg Similarity: {avg_similarity:.2f} | Avg Keyterms: {avg_keyterm:.2f}{checkpoint_note}\033[0m")
 
                 if avg_similarity >= target_similarity and avg_keyterm >= target_keyterm_ratio:
-                    print(f"[✓] ARFL completed early! Model reached required accuracy thresholds.")
+                    print(f"\033[92m[✓] ARFL completed early! Model reached required accuracy thresholds.\033[0m")
                     break
 
             # Revert to the best recorded epoch and average the top-performing temperatures
