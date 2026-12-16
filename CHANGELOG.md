@@ -37,7 +37,9 @@ meaning it had a huge Remote Code Execution risk if using 3rd party weights.
 
 6. Removed "are" from WordExclusions for now.
 
-
+> #### Minor _corrections_ and not included in numbering:
+> - Corrected "Release" to "Pre-release" in the file's header,
+> - Applied coloured text to most places where it was missing.
 ---
 
 
