@@ -40,6 +40,7 @@ meaning it had a huge Remote Code Execution risk if using 3rd party weights.
 > #### Minor _corrections_ and not included in numbering:
 > - Corrected "Release" to "Pre-release" in the file's header,
 > - Applied coloured text to most places where it was missing.
+> - Added a single line using the os module in order to fix colour rendering in the terminal.
 ---
 
 
