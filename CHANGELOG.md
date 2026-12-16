@@ -1,6 +1,6 @@
 # Changelog:
 
-#### _15/12/2026_
+#### _15/12/2026_ (v1.0.0 - v1.0.5)
 
 > - Removed pickle entirely, reducing imports - while improving overall security.
 > - Reason being because the prior method used `Pickle` which would treat data within the `CerebralBrain.PNG` as executable, 
@@ -15,6 +15,24 @@ meaning it had a huge Remote Code Execution risk if using 3rd party weights.
 3. Old weights converted to new format.
 
 4. Updated the header message that appears at the start of the chat to mention the disclaimer.
+
+---
+
+
+#### _16/12/2026_ (v1.0.5 - v1.0.9)
+
+> - Made some quality of life improvements and bug fixes.
+> - Reason being because I wanted to, and the bug was bad.
+
+
+1. Added an "Any key" message after the exiting message to ensure the window doesn't close instantly before the user can read the message for the release build.
+
+2. Fixed issue where punctuation wasn't stripped for some checks.
+
+3. Changed code order a bit to accommodate for punctuation stripping.
+
+4. Fixed the auto-install stub to ensure it tries to install 'pillow' instead of 'PIL' in the pip command itself.
+
 
 ---
 
