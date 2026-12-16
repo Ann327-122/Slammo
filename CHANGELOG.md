@@ -1,6 +1,6 @@
 # Changelog:
 
-#### _15/12/2026_ (v1.0.0 - v1.0.5)
+#### _15/12/2026_ (v1.0.0 - v1.0.4)
 
 > - Removed pickle entirely, reducing imports - while improving overall security.
 > - Reason being because the prior method used `Pickle` which would treat data within the `CerebralBrain.PNG` as executable, 
@@ -19,7 +19,7 @@ meaning it had a huge Remote Code Execution risk if using 3rd party weights.
 ---
 
 
-#### _16/12/2026_ (v1.0.5 - v1.0.9)
+#### _16/12/2026_ (v1.0.5 - v1.1.0)
 
 > - Made some quality of life improvements and bug fixes.
 > - Reason being because I wanted to, and the bug was bad.
@@ -32,6 +32,10 @@ meaning it had a huge Remote Code Execution risk if using 3rd party weights.
 3. Changed code order a bit to accommodate for punctuation stripping.
 
 4. Fixed the auto-install stub to ensure it tries to install 'pillow' instead of 'PIL' in the pip command itself.
+
+5. Made the text in the TUI colourful with Red, Yellow, Green, and Cyanish.
+
+6. Removed "are" from WordExclusions for now.
 
 
 ---
