@@ -20,7 +20,7 @@ And no, Slammo is not an N-Gram!!!
 ### Internal trackers: ###
 1. SLMB v1
 2. ~v1.1.0
-3. pyinstaller.exe --onefile --windowed --icon="../icon/Slammo!Logo.ico" Slammo.py
+3. pyinstaller.exe --onefile --icon="../icon/Slammo!Logo.ico" Slammo.py
 '''
 
 ##### .END OF INTRO. ##### /
@@ -34,6 +34,8 @@ from collections import defaultdict, Counter
 import struct
 import subprocess
 import sys as System
+
+os.system("")
 
 ModuleToInstall = ""
 
