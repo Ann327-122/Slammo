@@ -15,11 +15,11 @@ And no, Slammo is not an N-Gram!!!
 * @Licence         : MIT
 * @Contributing    : Contribute.md (X)
 * @Status          : In development.
-* @Version         : v1.0.0 (External)
+* @Version         : v1.0.0 (Release)
 
 ### Internal trackers: ###
 1. SLMB v1
-2. ~v1.0.5
+2. ~v1.0.8
 '''
 
 ##### .END OF INTRO. ##### /
@@ -34,14 +34,21 @@ import struct
 import subprocess
 import sys as System
 
+ModuleToInstall = ""
+
 while True:
     try:
         import moderngl
         from PIL import Image
         break  # Exits the loop once all imports succeed
-    except ImportError as e:
-        print(f"Installing {e.name}...")
-        subprocess.check_call([System.executable, "-m", "pip", "install", e.name])
+    except ImportError as ModuleThatErrored:
+        if (ModuleThatErrored.name == "PIL"):
+            ModuleToInstall = "pillow"
+        else:
+            ModuleToInstall = ModuleThatErrored.name
+        print(f"Installing {ModuleToInstall}...")
+        subprocess.check_call([System.executable, "-m", "pip", "install", ModuleToInstall])
+        importlib.invalidate_caches()
 
 ### --- ###
 '''
@@ -1433,15 +1440,11 @@ if __name__ == "__main__":
     while True:
         try:
             UserInput = input("You: ").strip()
+            OriginalInput = UserInput
+            
             if not UserInput:
                 continue
-
-            if UserInput.lower() in {"exit", "quit", "goodbye", "bye", "cya", "see byya"}:
-                if (LiveTrainMode == True) : Slammo.BrainGeneration.ConstructBrain(BRAIN_PATH)
-                Response = Slammo.Generate("Goodbye! Bye!", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
-                print(f"Exiting, Slammo! says: {Response}")
-                break
-
+            
             if UserInput.startswith("/temp"):
                 parts = UserInput.split()
                 if len(parts) > 1:
@@ -1452,6 +1455,18 @@ if __name__ == "__main__":
                         print("[!] Invalid Temperature value.")
                 continue
             
+            UserInput = re.sub(r'[^\w\s]', '', UserInput)
+            
+            if UserInput.lower() in {"exit", "quit", "goodbye", "bye", "cya", "see byya"}:
+                if (LiveTrainMode == True) : Slammo.BrainGeneration.ConstructBrain(BRAIN_PATH)
+                GoodbyeExclmrk = Slammo.Generate("Goodbye! Bye!", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
+                print(f"Exiting, Slammo! says: {GoodbyeExclmrk}")
+                # print("God: Slammo, User says Goodbye!")
+                UserGoodbye = Slammo.Generate("User says Goodbye!... Bye!...", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
+                input(f"Press Any key and then enter to say '{UserGoodbye}'...") # Often just asks "Why?" here, which is oddly correct and I did not expect that from this model.
+                # input("God: Because they need to go now, Slammo. [Enter >]")
+                break
+            
             
             
             ## [ Please excuse my horrendous cheating here. ] ##
@@ -1459,9 +1474,12 @@ if __name__ == "__main__":
             if UserInput.lower().strip() in ["hi", "hello", "hey", "sup", "wassup", "what is up", "hallo", "hej", "hejhej", "hej hej", "ello"]:
                 CurrentTemperature = 0.2
                 MaximumTokens = 11
+                UserInput = OriginalInput
+                
             elif UserInput.lower() in ["how arte you doing today?", "how arte you doing today", "how are you", "how are you?", "how is you", "hru", "how are you", "u alr", "you alright", "u alright", "you alr", "you okay", "u ok", "u okay", "you ok", "yu okay"]:
                 UserInput = "How arte you doing today?"
             else:
+                UserInput = OriginalInput
                 MaximumTokens = 60
                 UsersInputLength = len(UserInput)
                 CurrentTemperature = CurrentTemperature2
@@ -1473,8 +1491,10 @@ if __name__ == "__main__":
 
         except (KeyboardInterrupt, EOFError):
             if (LiveTrainMode == True) : Slammo.BrainGeneration.ConstructBrain(BRAIN_PATH)
-            Response = Slammo.Generate("Goodbye! Bye!", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
-            print(f"\nExiting, Slammo! says: {Response}")
+            GoodbyeExclmrk = Slammo.Generate("Goodbye! Bye!", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
+            print(f"\nExiting, Slammo! says: {GoodbyeExclmrk}")
+            UserGoodbye = Slammo.Generate("User says Goodbye!... Bye!...", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
+            input(f"Press Any key and then enter to say '{UserGoodbye}'...")
             break
 
 
