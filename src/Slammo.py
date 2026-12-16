@@ -15,11 +15,11 @@ And no, Slammo is not an N-Gram!!!
 * @Licence         : MIT
 * @Contributing    : Contribute.md (X)
 * @Status          : In development.
-* @Version         : v1.0.0 (Release)
+* @Version         : v1.1.0 (Release)
 
 ### Internal trackers: ###
 1. SLMB v1
-2. ~v1.0.9
+2. ~v1.1.0
 '''
 
 ##### .END OF INTRO. ##### /
@@ -121,7 +121,7 @@ WordExclusions = {
     "to", "of", "in", "on", "at", "by", "for", "with", "about", "into", "through",
     "during", "before", "after", "above", "below", "from", "up", "down", "over", "under",
     # Auxiliary verbs & Common words
-    "is", "am", "are", "was", "were", "be", "been", "being",
+    "is", "am", "was", "were", "be", "been", "being", # ```"are",```.
     "have", "has", "had", "do", "does", "did", "don't", "doesn't", "didn't",
     "can", "could", "will", "would", "shall", "should", "may", "might", "must",
     "not", "no", "just", "also", "too", "very"
@@ -1422,11 +1422,11 @@ if __name__ == "__main__":
         Slammo.Training.train(DATASET_PATH)
         Slammo.BrainGeneration.ConstructBrain(BRAIN_PATH)
 
-    print("\n" + "="*50)
+    print("\033[91m\n" + "="*50)
     print(" Chat Session Initialized.")
     print(" WARNING: Slammo is a small language model and WILL hallucinate, use with caution.\n 	Read `DISCLAIMERS.md` before using.")
     print(" (Type 'exit' to quit | '/temp <float>' to tune Temperature)")
-    print("="*50 + "\n")
+    print("="*50 + "\n \033[96m")
     
     CurrentTemperature2 = Slammo.default_temperature
     CurrentTemperature = Slammo.default_temperature
@@ -1435,7 +1435,9 @@ if __name__ == "__main__":
      
     SystemIntroPrompt = "You might try Hello!"
     Response = Slammo.Generate(SystemIntroPrompt, SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
-    print(f"{Response}\n")
+    print(f"\033[92m{Response}\033[96m\n")
+    
+    
     
     while True:
         try:
@@ -1450,9 +1452,9 @@ if __name__ == "__main__":
                 if len(parts) > 1:
                     try:
                         CurrentTemperature2 = float(parts[1])
-                        print(f"[*] Temperature set to: {CurrentTemperature2}")
+                        print(f"\033[93m[*] Temperature set to: {CurrentTemperature2}\033[96m")
                     except ValueError:
-                        print("[!] Invalid Temperature value.")
+                        print("\033[93m[!] Invalid Temperature value.\033[96m")
                 continue
             
             UserInput = re.sub(r'[^\w\s]', '', UserInput)
@@ -1460,10 +1462,10 @@ if __name__ == "__main__":
             if UserInput.lower() in {"exit", "quit", "goodbye", "bye", "cya", "see byya"}:
                 if (LiveTrainMode == True) : Slammo.BrainGeneration.ConstructBrain(BRAIN_PATH)
                 GoodbyeExclmrk = Slammo.Generate("Goodbye! Bye!", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
-                print(f"Exiting, Slammo! says: {GoodbyeExclmrk}")
+                print(f"Exiting, Slammo! says: \033[92m{GoodbyeExclmrk}\033[96m")
                 # print("God: Slammo, User says Goodbye!")
                 UserGoodbye = Slammo.Generate("User says Goodbye!... Bye!...", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
-                input(f"Press Any key and then enter to say '{UserGoodbye}'...") # Often just asks "Why?" here, which is oddly correct and I did not expect that from this model.
+                input(f"Press Any key and then enter to say '\033[92m{UserGoodbye}'\033[96m...") # Often just asks "Why?" here, which is oddly correct and I did not expect that from this model.
                 # input("God: Because they need to go now, Slammo. [Enter >]")
                 break
             
@@ -1484,17 +1486,17 @@ if __name__ == "__main__":
                 UsersInputLength = len(UserInput)
                 CurrentTemperature = CurrentTemperature2
 
-            print(f"Current Adaptive Temperature: {CurrentTemperature}")
+            print(f"\033[93mCurrent Adaptive Temperature: {CurrentTemperature}\033[96m")
             Response = Slammo.Generate(UserInput, SDG_MaxiTokens=MaximumTokens, Temperature=CurrentTemperature).replace(": d", " :D ").replace(": 3", " :3 ")
-            print(f"Slammo!: {Response}\n")
+            print(f"Slammo!: \033[92m{Response}\n\033[96m")
             CurrentTemperature = CurrentTemperature2
 
         except (KeyboardInterrupt, EOFError):
             if (LiveTrainMode == True) : Slammo.BrainGeneration.ConstructBrain(BRAIN_PATH)
             GoodbyeExclmrk = Slammo.Generate("Goodbye! Bye!", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
-            print(f"\nExiting, Slammo! says: {GoodbyeExclmrk}")
+            print(f"\nExiting, Slammo! says: \033[92m{GoodbyeExclmrk}\033[96m")
             UserGoodbye = Slammo.Generate("User says Goodbye!... Bye!...", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
-            input(f"Press Any key and then enter to say '{UserGoodbye}'...")
+            input(f"Press Any key and then enter to say '\033[92m{UserGoodbye}'\033[96m...")
             break
 
 
