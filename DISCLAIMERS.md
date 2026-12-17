@@ -29,3 +29,10 @@
 4. Do not rely on Slammo. (For anything.)
 
 5. Slammo is a TOY program and not anything more. (In my humblest of opinions most LMs are toys anyway, even if they can be useful sometimes.)
+
+---
+
+#  Terminology:
+
+1. I do **not** consider Slammo, or any other current LMs to be "AI" (Artificial Intelligence); I do not consider LMs to be AI because the original creation of the term was _intended_ to refer to an actually conscious program or device created through artificial means, not 'fake' consciousness - like how an 'artificial light' still produces light - it's just human-made.
+additionally, I take this stance because of other _conflicting_ definitions and overuse. (Video Game AI, "Smart" electronic appliance algorithms (mislabelling and attribution) and various others.)
