@@ -19,8 +19,9 @@ And no, Slammo is not an N-Gram!!!
 
 ### Internal trackers: ###
 1. SLMB v1
-2. ~v1.1.0
-3. pyinstaller.exe --onefile --icon="../icon/Slammo!Logo.ico" Slammo.py
+2. ~v1.1.5
+3. pyinstaller.exe --onefile --windowed --icon="../icon/Slammo!Logo.ico" Slammo.py
+4. // Added TTS, Added TTS toggle command, Added tracking/print statement indicator thingy, updated chat banner thing, updated tokenizer to handle ascii faces and quotes better.
 '''
 
 ##### .END OF INTRO. ##### /
@@ -42,6 +43,7 @@ ModuleToInstall = ""
 while True:
     try:
         import moderngl
+        import pyttsx3
         from PIL import Image
         break  # Exits the loop once all imports succeed
     except ImportError as ModuleThatErrored:
@@ -151,6 +153,15 @@ DefaultTargetSimilarity = 0.70
 DefaultTargetKeytermRatio = 0.80
 DefaultScoreRestoreThresholder = 0.6
 DefaultReward = 2.0
+SlammoVoice = pyttsx3.init()
+SlammoSpeaks = False
+
+CommandsList = '''
+ Commands:
+ |- ('Exit', or a variation of 'goodbye' will quit. );
+ |- ('/temp <float>' to tune the Temperature.       );
+ |_ ('/speak <0-1>' to toggle the TTS mode.         );
+'''
 
 
 # =====================================================================
@@ -368,7 +379,7 @@ class Slammo:
 
         def tokenize(self, text: str) -> list[str]:
             text = re.sub(r"[’‘]", "'", text.lower())
-            raw_Tokens = re.findall(r"```[a-z0-9_+-]*|\n|\w+(?:[-']\w+)*|[^\w\s]", text, re.UNICODE)
+            raw_Tokens = re.findall(r"```[a-z0-9_+-]*|\n|(?<!\w)[:;][\-^']?(?:[)dp(/\\><*o]+|3)(?!\w)|\w+(?:[-']\w+)*|[^\w\s]", text, re.UNICODE)
             
             FinalTokens = []
             for t in raw_Tokens:
@@ -411,9 +422,17 @@ class Slammo:
 
             def _format_prose(s: str) -> str:
                 s = re.sub(r"(\w)\s*-\s*(\w)", r"\1-\2", s)
-                s = re.sub(r"\s*[’‘']\s*", "'", s)
+                # Rejoin split contractions/possessives without gluing quotes to surrounding words. #
+                s = re.sub(r"\b(\w+)\s*[’‘']\s*(s|t|m|d|re|ve|ll)\b(?![’‘'])", r"\1'\2", s, flags=re.IGNORECASE)
+                # Trim only the inner spaces of paired single quotes. #
+                s = re.sub(r"(?<!\w)[’‘']\s*(.*?)\s*[’‘'](?!\w)", r"'\1'", s)
                 s = re.sub(r"`\s*(.*?)\s*`", r"`\1`", s)
-                s = re.sub(r"\s+([.,!?:;])", r"\1", s)
+                # Rejoin space-separated emoticons. #
+                s = re.sub(r"(?<!\w)([:;])\s+([\-^']?(?:[)dDpP(/\\><*oO]+|3))(?!\w)", r"\1\2", s)
+                s = re.sub(r"\s+([.,!?])", r"\1", s)
+                # Strip spaces before normal colons/semicolons, but keep the space before emoticons. #
+                s = re.sub(r"\s+([:;])(?![\-^']?(?:[)dDpP(/\\><*oO]+|3)(?!\w))", r"\1", s)
+                s = re.sub(r"(?<!\w):d(?!\w)", ":D", s)
                 s = re.sub(r"\bi\b", "I", s)
                 s = re.sub(r"\bi'(\w+)\b", r"I'\1", s)
                 s = re.sub(r"(^|[.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), s)
@@ -1425,11 +1444,13 @@ if __name__ == "__main__":
         Slammo.Training.train(DATASET_PATH)
         Slammo.BrainGeneration.ConstructBrain(BRAIN_PATH)
 
-    print("\033[91m\n" + "="*50)
-    print(" Chat Session Initialized.")
-    print(" WARNING: Slammo is a small language model and WILL hallucinate, use with caution.\n 	Read `DISCLAIMERS.md` before using.")
-    print(" (Type 'exit' to quit | '/temp <float>' to tune Temperature)")
-    print("="*50 + "\n \033[96m")
+    print("\033[91m\n" + "="*69)
+    print(" Brain uploaded or training complete; moving to chat.")
+    print(" Welcome to this program, here you may chat with the LM 'Slammo!'.") # idfk lmfao.
+    print("\033[91m\n" + "-"*69)
+    print(" WARNING: Slammo is a small language model and WILL hallucinate.\n   Please use with caution and read `DISCLAIMERS.md` before using.")
+    print(CommandsList)
+    print("="*69 + "\n \033[96m")
     
     CurrentTemperature2 = Slammo.default_temperature
     CurrentTemperature = Slammo.default_temperature
@@ -1439,6 +1460,9 @@ if __name__ == "__main__":
     SystemIntroPrompt = "You might try Hello!"
     Response = Slammo.Generate(SystemIntroPrompt, SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
     print(f"\033[92m{Response}\033[96m\n")
+    if (SlammoSpeaks == True):
+        SlammoVoice.say(Response)
+        SlammoVoice.runAndWait()
     
     
     
@@ -1460,12 +1484,32 @@ if __name__ == "__main__":
                         print("\033[93m[!] Invalid Temperature value.\033[96m")
                 continue
             
+            if UserInput.startswith("/speak"):
+                
+                try:
+                    Value = int(UserInput.replace("/speak", ""))
+                    if Value >= 1:
+                        SlammoSpeaks = True
+                        print(f"\033[93m[*] Slammo will now speak out-loud.\033[96m")
+                        
+                    elif Value <= 0:
+                        SlammoSpeaks = False
+                        print(f"\033[93m[*] Slammo will no-longer speak out-loud.\033[96m")
+                    
+                    continue
+                except ValueError:
+                    print("\033[93m[!] Invalid value, you meatloaf!\033[96m")
+                    continue
+            
             UserInput = re.sub(r'[^\w\s]', '', UserInput)
             
             if UserInput.lower() in {"exit", "quit", "goodbye", "bye", "cya", "see byya"}:
                 if (LiveTrainMode == True) : Slammo.BrainGeneration.ConstructBrain(BRAIN_PATH)
                 GoodbyeExclmrk = Slammo.Generate("Goodbye! Bye!", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
                 print(f"Exiting, Slammo! says: \033[92m{GoodbyeExclmrk}\033[96m")
+                if (SlammoSpeaks == True):
+                    SlammoVoice.say(GoodbyeExclmrk)
+                    SlammoVoice.runAndWait()
                 # print("God: Slammo, User says Goodbye!")
                 UserGoodbye = Slammo.Generate("User says Goodbye!... Bye!...", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
                 input(f"Press Any key and then enter to say '\033[92m{UserGoodbye}'\033[96m...") # Often just asks "Why?" here, which is oddly correct and I did not expect that from this model.
@@ -1482,6 +1526,7 @@ if __name__ == "__main__":
                 UserInput = OriginalInput
                 
             elif UserInput.lower() in ["how arte you doing today?", "how arte you doing today", "how are you", "how are you?", "how is you", "hru", "how are you", "u alr", "you alright", "u alright", "you alr", "you okay", "u ok", "u okay", "you ok", "yu okay"]:
+                CurrentTemperature = 0.320
                 UserInput = "How arte you doing today?"
             else:
                 UserInput = OriginalInput
@@ -1489,14 +1534,24 @@ if __name__ == "__main__":
                 UsersInputLength = len(UserInput)
                 CurrentTemperature = CurrentTemperature2
 
+            if SlammoSpeaks == True:
+                print(f"\033[93m\nSlammo will speak out-loud.\033[96m")
+            elif SlammoSpeaks == False:
+                print(f"\033[93m\nSlammo will not speak out-loud.\033[96m")
             print(f"\033[93mCurrent Adaptive Temperature: {CurrentTemperature}\033[96m")
             Response = Slammo.Generate(UserInput, SDG_MaxiTokens=MaximumTokens, Temperature=CurrentTemperature).replace(": d", " :D ").replace(": 3", " :3 ")
             print(f"Slammo!: \033[92m{Response}\n\033[96m")
+            if (SlammoSpeaks == True):
+                SlammoVoice.say(Response)
+                SlammoVoice.runAndWait()
             CurrentTemperature = CurrentTemperature2
 
         except (KeyboardInterrupt, EOFError):
             if (LiveTrainMode == True) : Slammo.BrainGeneration.ConstructBrain(BRAIN_PATH)
             GoodbyeExclmrk = Slammo.Generate("Goodbye! Bye!", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
+            if (SlammoSpeaks == True):
+                SlammoVoice.say(GoodbyeExclmrk)
+                SlammoVoice.runAndWait()
             print(f"\nExiting, Slammo! says: \033[92m{GoodbyeExclmrk}\033[96m")
             UserGoodbye = Slammo.Generate("User says Goodbye!... Bye!...", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
             input(f"Press Any key and then enter to say '\033[92m{UserGoodbye}'\033[96m...")
