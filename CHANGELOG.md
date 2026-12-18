@@ -43,4 +43,18 @@ meaning it had a huge Remote Code Execution risk if using 3rd party weights.
 > - Added a single line using the os module in order to fix colour rendering in the terminal.
 ---
 
+#### _17/12/2026_ (v1.1.0 - v1.1.3)
+// TO FILL IN. //
+---
+
+#### _18/12/2026_ (v1.1.0 - v1.1.5)
+> - Made User Interface Adjustments and Improvements.
+> - Reason being because I wanted the interface to be clearer and "prettier", and wanted Slammo to be able to use a TTS voice if needed, and the tokenizer was annoying me.
+
+1. Added TTS, 
+2. Added TTS toggle command,  
+3. Added tracking/print statement indicator thingy. 
+4. Updated chat banner thing, updated tokenizer to handle ascii faces and quotes better.
+
+---
 
