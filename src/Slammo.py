@@ -19,13 +19,17 @@ And no, Slammo is not an N-Gram!!!
 
 ### Internal trackers: ###
 1. SLMB v1
-2. ~v1.1.5
+2. ~v1.1.9
 3. pyinstaller.exe --onefile --windowed --icon="../icon/Slammo!Logo.ico" Slammo.py
-4. // Added TTS, Added TTS toggle command, Added tracking/print statement indicator thingy, updated chat banner thing, updated tokenizer to handle ascii faces and quotes better.
+4. // Added like, one new thing, but it's a pretty big one so I'm jumping from v1.1.5 to v1.1.8,
+    // |->  because I need to release another version at v1.2.0, but I'm not ready _JUST_ yet.
+5. // Added more datasets, tweaked the UI and some other things,
+6. The big thing I added was pretraining, I have the systems in place to expand it, and eventually add document next token prediction pre-training, but, not rn, I can't be bothered rn lol.
 '''
 
 ##### .END OF INTRO. ##### /
 
+# vvv --- IMPORTS --- VVV #
 import os
 import re
 import math
@@ -38,6 +42,7 @@ import sys as System
 
 os.system("")
 
+# External module handler >
 ModuleToInstall = ""
 
 while True:
@@ -54,6 +59,9 @@ while True:
         print(f"Installing {ModuleToInstall}...")
         subprocess.check_call([System.executable, "-m", "pip", "install", ModuleToInstall])
         importlib.invalidate_caches()
+        # External module handler <
+# ^^^ --- IMPORTS --- ^^^ #
+
 
 ### --- ###
 '''
@@ -77,21 +85,22 @@ TODO:
             
         Obviously, this doesn't really account for context, but will just be designed to help Slammo with synonyms and general mood associations.
 
-    - 3 - Bug fixesssssssssssssssz (And Slammo engine optimization / fixing oversights.) 
+    - 3 - Bug fixesssssssssssssssz (And Slammo engine optimization / fixing oversights.)  done a bit.
     
     - 4 - Code cleanup and commenting. (Kinda done, refactored file to be a _LITTLE BIT_ better, more Object-Orientated, but still lot's of issues with snake_case, clarity and stuff, And also with K.I.S.S.)
 
     - 5 - Holy crap, more commenting needs to be done here loll.
     
     - 6 - Add a Contributing-related document.
+    
+    - 7 - Retrain Slammo for v1.1.9.
 
 '''
 
 
 ### --- ###
-
 # =====================================================================
-# GLOBAL VARIABLES & CONFIGURATION SH-T
+# vvv GLOBAL VARIABLES & CONFIGURATION SH-T vvv
 # =====================================================================
 PlaceholderDataset = """# Conversational Training Data format: Q = A
 hello = Hello! How can I assist you today?
@@ -134,7 +143,7 @@ WordExclusions = {
 
 # Context window & planner injection defaults
 DefaultContextWindow = 12
-DefaultPlannerInjectionLimit = 2
+DefaultPlannerInjectionLimit = 1
 
 # Interpolation weights balancing global (look-back) and local (grammar) context
 DefaultL4 = 0.25          # Quadgram (Immediate Grammar)
@@ -145,6 +154,7 @@ DefaultL1 = 0.05          # Unigram
 DefaultLPrompt = 0.12     # Entire User Prompt Literal Match
 DefaultLMsg = 0.10        # Entire Generation History Match
 DefaultLSemantic = 0.08   # Entire Prompt Semantic Embedding Match
+DefaultLCopy = 0.35       # Input-Copy Slot Match (only active when a learned copy rule triggers)
 
 # ARFL Tuning Globals
 DefaultEpochs = 15
@@ -153,21 +163,28 @@ DefaultTargetSimilarity = 0.70
 DefaultTargetKeytermRatio = 0.80
 DefaultScoreRestoreThresholder = 0.6
 DefaultReward = 2.0
+DefaultDocPretrainEpochs = 25
 SlammoVoice = pyttsx3.init()
-SlammoSpeaks = False
+SlammoSpeaks = True
 
 CommandsList = '''
  Commands:
  |- ('Exit', or a variation of 'goodbye' will quit. );
  |- ('/temp <float>' to tune the Temperature.       );
- |_ ('/speak <0-1>' to toggle the TTS mode.         );
+ |- ('/speak <0-1>' to toggle the TTS mode.         );
+ |_ ('/pretrain [path]' to run DocumentPretraining. );
 '''
 
+# =====================================================================
+# ^^^ GLOBAL VARIABLES & CONFIGURATION SH-T ^^^
+# =====================================================================
+
 
 # =====================================================================
-# Main class, (oh my God this is so much better than before loll).
+# Main class, thing that encapsulates all other classes.
 # =====================================================================
 class Slammo:
+    # VVV --- SELFs. --- VVV #
     def __init__(self, context_window: int = DefaultContextWindow, planner_injection_limit: int = DefaultPlannerInjectionLimit):
         self.context_window = context_window
         self.planner_injection_limit = planner_injection_limit
@@ -187,12 +204,15 @@ class Slammo:
         self.l_Prompt = DefaultLPrompt
         self.l_msg = DefaultLMsg
         self.l_semantic = DefaultLSemantic
+        self.l_copy = DefaultLCopy
 
         self.context_associations = defaultdict(Counter)
         self.response_cooccurrences = defaultdict(Counter)
+        self.copy_pattern_scores = defaultdict(Counter)
         
         self.BOS = "<BOS>"
         self.EOS = "<EOS>"
+        self.COPY_TOKEN = "<COPY>"
         self.total_words = 0
         self.trained = False
         self.default_temperature = 0.348
@@ -204,9 +224,11 @@ class Slammo:
         self.ParsingContextAndLanguage = self.ParsingContextAndLanguage(self)
         self.BrainGeneration = self.BrainGeneration(self)
         self.Training = self.Training(self)
+        self.DocumentPretraining = self.DocumentPretraining(self)
         self.Generate = self.Generate(self)
+    # ^^^ --- SELFs. --- ^^^ #
 
-
+    # VVV --- Crappy GPU acceleration. --- VVV #
     class OpenGLAccelerator:
         """Manages The OpenGL 4.3+ shader."""
         def __init__(self):
@@ -321,6 +343,8 @@ class Slammo:
             buf_out.release()
 
             return results
+    # ^^^ --- Crappy GPU acceleration. --- ^^^ #
+
 
     '''
         In simple, one core part of the following class analyzes words that appear together frequently and associates them together,
@@ -328,6 +352,7 @@ class Slammo:
         it helps because Slammo will now not see words as disconnected islands, but as a sort of "cloud" of association?
         (I'm not very good at explaining this.)
     '''
+    # VVV --- Main stuff --- VVV #
     class ParsingContextAndLanguage:
         def __init__(self, master: "Slammo"):
             self.master = master
@@ -394,7 +419,7 @@ class Slammo:
             combined = []
             
             # Strip out any control tokens as a safety net
-            clean_Tokens = [t for t in Tokens if t not in {":ANS:", "<BOS>", "<EOS>"}]
+            clean_Tokens = [t for t in Tokens if t not in {":ANS:", "<BOS>", "<EOS>", "<COPY>"}]
             
             for t in clean_Tokens:
                 if t.startswith("<") and t.endswith(">") and len(t) > 2:
@@ -570,7 +595,7 @@ class Slammo:
                             _write_str(buf, part)
                     _write_counter(buf, inner_counter)
 
-            buf = bytearray(b"SLMB\x01")
+            buf = bytearray(b"SLMB\x02")
             buf.extend(struct.pack(">Qd", int(self.master.total_words), float(self.master.default_temperature)))
             _write_counter(buf, self.master.unigram_counts)
             _write_nested_counter(buf, self.master.bigram_counts, 1)
@@ -581,6 +606,7 @@ class Slammo:
             _write_nested_counter(buf, self.master.response_cooccurrences, 1)
             _write_nested_counter(buf, self.master.ParsingContextAndLanguage.cooccurrence, 1)
             _write_counter(buf, self.master.ParsingContextAndLanguage.vector_norms)
+            _write_nested_counter(buf, self.master.copy_pattern_scores, 1)
             return bytes(buf)
 
         def ReadingForBrainFormat(self, Payload: bytes) -> dict:
@@ -634,8 +660,9 @@ class Slammo:
                 return table, pos
 
             mv = memoryview(Payload)
-            if len(mv) < 21 or bytes(mv[:5]) != b"SLMB\x01":
-                raise ValueError("Invalid or legacy brain format (expected SLMB v1).")
+            magic = bytes(mv[:5]) if len(mv) >= 5 else b""
+            if len(mv) < 21 or magic not in (b"SLMB\x01", b"SLMB\x02"):
+                raise ValueError("Invalid or legacy brain format (expected SLMB v1 or v2).")
 
             pos = 5
             total_words, default_temperature = struct.unpack_from(">Qd", mv, pos)
@@ -650,6 +677,10 @@ class Slammo:
             resp_cooc, pos = _read_nested_counter(mv, pos, 1)
             emb_co, pos = _read_nested_counter(mv, pos, 1)
             emb_norms, pos = _read_counter(mv, pos)
+            if magic == b"SLMB\x02" and pos < len(mv):
+                copy_patterns, pos = _read_nested_counter(mv, pos, 1)
+            else:
+                copy_patterns = defaultdict(Counter)
 
             return {
                 "unigram_counts": unigram, "bigram_counts": bigram,
@@ -658,6 +689,7 @@ class Slammo:
                 "response_cooccurrences": resp_cooc, "total_words": total_words,
                 "embeddings_co": emb_co, "embeddings_norms": dict(emb_norms),
                 "default_temperature": default_temperature,
+                "copy_pattern_scores": copy_patterns,
             }
 
         def ConstructBrain(self, FilePath: str = "Brain/CerebralBrain.PNG"):
@@ -701,6 +733,7 @@ class Slammo:
                 self.master.ParsingContextAndLanguage.vector_norms = BrainData["embeddings_norms"]
                 self.master.ParsingContextAndLanguage._cos_cache.clear()
                 self.master.ParsingContextAndLanguage._keywords_cache.clear()
+                self.master.copy_pattern_scores = BrainData["copy_pattern_scores"]
                 self.master.default_temperature = BrainData["default_temperature"]
                 self.master.trained = True
                 
@@ -989,7 +1022,7 @@ class Slammo:
                                 self.master.quadgram_counts[(w_prev3, w_prev2, w_prev1)][w_curr] += reward
                                 self.master.root_bigram_counts[w_prev_root][w_curr] += reward
 
-                    # Print progress after every batch completed.
+                    # Print progress after every batch completed. #
                     if processed_count % 2 == 0:
                         running_sim = total_similarity / processed_count
                         running_keyterms = total_keyterm_score / processed_count
@@ -1036,6 +1069,516 @@ class Slammo:
             ## IN DEVELOPMENT SECTION. ## (Needs tuning and developing more to be optimal.) ##
 
 
+    """
+        This function parses my custom data format for pre-training,
+        this method of pre-training is providing Slammo with a document that is truncated at a certain point,
+            and getting Slammo to predict the next word in the sequence with reinforcement learning.
+            
+        the whole point of this is just helping Slammo with things like typos, names, moods, and general conversational structure
+        without providing a billion different examples and _hoping_ Slammo generalizes. (This sorta is similar to copy heads in "regular" neural LMs.)
+    """
+    class DocumentPretraining:
+        def __init__(self, master: "Slammo"):
+            self.master = master
+            self.lists: dict[str, list[str]] = {}
+            self.documents: list[dict] = []
+
+        @staticmethod
+        def _strip_comments(text: str) -> str:
+            """Strips // and /* */ comments while leaving other inline strings and code intact. """
+            out = []
+            i = 0
+            n = len(text)
+            in_line_quote = False
+
+            while i < n:
+                ch = text[i]
+                nxt = text[i + 1] if i + 1 < n else ""
+
+                if ch == '"' and (i == 0 or text[i - 1] != "\\"):
+                    in_line_quote = not in_line_quote
+                    out.append(ch)
+                    i += 1
+                elif ch == "\n":
+                    # Reset quote state on newline so an unclosed quote never swallows later stuff&sh*t™. #
+                    in_line_quote = False
+                    out.append(ch)
+                    i += 1
+                elif not in_line_quote and ch == "/" and nxt == "*":
+                    end = text.find("*/", i + 2)
+                    if end == -1:
+                        break
+                    out.append("\n" * text[i:end + 2].count("\n"))
+                    i = end + 2
+                elif not in_line_quote and ch == "/" and nxt == "/" and (i == 0 or text[i - 1] != ":"):
+                    end = text.find("\n", i + 2)
+                    if end == -1:
+                        break
+                    i = end
+                else:
+                    out.append(ch)
+                    i += 1
+
+            return "".join(out)
+
+        @staticmethod
+        def _extract_brace_block(text: str, open_brace_idx: int) -> tuple[str, int]:
+            """Extracts text inside balanced { ... } so inner tags like {cn} don't too close early."""
+            depth = 1
+            i = open_brace_idx + 1
+            n = len(text)
+            while i < n and depth > 0:
+                if text[i] == "{":
+                    depth += 1
+                elif text[i] == "}":
+                    depth -= 1
+                i += 1
+            if depth != 0:
+                raise ValueError("Unclosed '{' in DocumentContents block.")
+            return text[open_brace_idx + 1 : i - 1], i
+
+        def parse_file(self, file_path: str) -> tuple[dict[str, list[str]], list[dict]]:
+            if not os.path.exists(file_path):
+                raise FileNotFoundError(f"\033[96mDocument pretraining file '{file_path}' not found.\033[0m")
+
+            with open(file_path, "r", encoding="utf-8") as f:
+                raw_text = f.read()
+
+            cleaned = self._strip_comments(raw_text)
+
+            # Parse named lists: @@AnyName : { "a", "b", ... }@@, hopefully never match @@CorrectWord : {var}@@ or @@DocumentContents@@. #
+            lists: dict[str, list[str]] = {}
+            list_pattern = re.compile(r"@@\s*([A-Za-z_]\w*)\s*:\s*\{(.*?)\}\s*@@", re.DOTALL)
+            list_spans_to_remove = []
+            for match in list_pattern.finditer(cleaned):
+                list_name = match.group(1)
+                if list_name.lower() in {"correctword", "documentcontents"}:
+                    continue
+                list_body = match.group(2)
+                items = re.findall(r'"((?:\\.|[^"\\])*)"', list_body)
+                if not items:
+                    items = re.findall(r"'((?:\\.|[^'\\])*)'", list_body)
+                if items:
+                    lists[list_name] = items
+                    list_spans_to_remove.append(match.span())
+
+            # Remove list blocks in reverse order to maintain validity. #
+            cleaned_docs = cleaned
+            for start, end in reversed(list_spans_to_remove):
+                cleaned_docs = cleaned_docs[:start] + cleaned_docs[end:]
+
+            # Parse the documents. #
+            documents: list[dict] = []
+            doc_header_pattern = re.compile(r"@@\s*DocumentContents\s*@@\s*:\s*\{", re.IGNORECASE)
+            search_pos = 0
+
+            while True:
+                match = doc_header_pattern.search(cleaned_docs, search_pos)
+                if not match:
+                    break
+
+                open_idx = match.end() - 1
+                body_raw, after_brace_idx = self._extract_brace_block(cleaned_docs, open_idx)
+                search_pos = after_brace_idx
+
+                # Strip outer quotes, this should tolerate missing closing quotes before the closing curly-brace. #
+                template = body_raw.strip()
+                if template.startswith('"') and template.endswith('"') and len(template) >= 2:
+                    template = template[1:-1]
+                elif template.startswith('"'):
+                    template = template[1:].rstrip()
+
+                # Parse the (@@Reward: x, @@Punish: y) or (@@Reward: x@@, @@Punish: y@@). #
+                reward = 0.3
+                punish = -0.3
+                meta_match = re.match(r"\s*\((.*?)\)", cleaned_docs[after_brace_idx:], re.DOTALL)
+                if meta_match:
+                    meta_text = meta_match.group(1)
+                    search_pos = after_brace_idx + meta_match.end()
+                    r_match = re.search(r"(?:@@\s*)?Reward\s*:\s*([+-]?\d+(?:\.\d+)?)(?:\s*@@)?", meta_text, re.IGNORECASE)
+                    p_match = re.search(r"(?:@@\s*)?Punish(?:ment)?\s*:\s*([+-]?\d+(?:\.\d+)?)(?:\s*@@)?", meta_text, re.IGNORECASE)
+                    if r_match:
+                        reward = abs(float(r_match.group(1)))
+                    if p_match:
+                        punish = -abs(float(p_match.group(1)))
+
+                documents.append({
+                    "template": template.strip(),
+                    "reward": reward,
+                    "punish": punish,
+                })
+
+            self.lists = lists
+            self.documents = documents
+            return lists, documents
+
+        def instantiate_document(self, doc: dict, lists: dict[str, list[str]]) -> dict:
+            """Resolves random list picks, extracts @@CorrectWord@@, and splits at @@Truncere@@."""
+            text = doc["template"]
+            variables: dict[str, str] = {}
+
+            # Resolve @@ListName[r](varName)@@, (r is a random asset in the list, while varname is simply what stores that so I can compare if Slammo got it right or not. #
+            def _replace_list_ref(m: re.Match) -> str:
+                list_name = m.group(1)
+                var_name = m.group(2)
+                if list_name not in lists or not lists[list_name]:
+                    raise ValueError(f"List '{list_name}' referenced in document was not defined.")
+                chosen = random.choice(lists[list_name])
+                if var_name:
+                    variables[var_name] = chosen
+                return chosen
+
+            text = re.sub(
+                r"@@\s*([A-Za-z_]\w*)\s*\[\s*r\s*\](?:\s*\(\s*([A-Za-z_]\w*)\s*\))?\s*@@",
+                _replace_list_ref,
+                text,
+                flags=re.IGNORECASE,
+            )
+
+            # Extract @@CorrectWord : {varName}@@ or the literal text. #
+            correct_text = None
+            cw_pattern = re.compile(r"@@\s*CorrectWord\s*:\s*(.*?)\s*@@", re.IGNORECASE)
+
+            # Substitute any remaining {varName} references outside of CorrectWord. #
+            def _resolve_vars(s: str) -> str:
+                return re.sub(
+                    r"\{\s*([A-Za-z_]\w*)\s*\}",
+                    lambda vm: variables.get(vm.group(1), vm.group(0)),
+                    s,
+                )
+
+            trunc_match = re.search(r"@@\s*Truncere\s*@@", text, re.IGNORECASE)
+            if trunc_match:
+                before_trunc = _resolve_vars(cw_pattern.sub("", text[:trunc_match.start()])).rstrip()
+                after_raw = text[trunc_match.end():]
+            else:
+                before_trunc = _resolve_vars(cw_pattern.sub("", text)).rstrip()
+                after_raw = ""
+
+            target_segments: list[dict] = []
+            pos = 0
+            for cw_match in cw_pattern.finditer(after_raw):
+                literal_part = _resolve_vars(after_raw[pos:cw_match.start()]).strip()
+                if literal_part:
+                    target_segments.append({"text": literal_part, "is_slot": False})
+                cw_raw = cw_match.group(1).strip()
+                slot_part = _resolve_vars(cw_raw).strip()
+                if slot_part:
+                    target_segments.append({"text": slot_part, "is_slot": True})
+                pos = cw_match.end()
+            tail_literal = _resolve_vars(after_raw[pos:]).strip()
+            if tail_literal:
+                target_segments.append({"text": tail_literal, "is_slot": False})
+
+            if not any(seg["is_slot"] for seg in target_segments):
+                cw_match = cw_pattern.search(text)
+                if cw_match:
+                    slot_part = _resolve_vars(cw_match.group(1).strip()).strip()
+                    if slot_part:
+                        target_segments.insert(0, {"text": slot_part, "is_slot": True})
+
+            slot_texts = [seg["text"] for seg in target_segments if seg["is_slot"]]
+            correct_text = " | ".join(slot_texts) if slot_texts else None
+            trailing_text = " ".join(seg["text"] for seg in target_segments if not seg["is_slot"]).strip()
+
+            # Split multi-line documents on the last newline: input context vs response prefix. // I might change this later to work for other datatypes, but this should work for now. // #
+            if "\n" in before_trunc:
+                input_text, response_prefix = before_trunc.rsplit("\n", 1)
+            else:
+                input_text, response_prefix = before_trunc, ""
+
+            return {
+                "input_text": input_text.strip(),
+                "response_prefix": response_prefix.strip(),
+                "correct_text": correct_text,
+                "trailing_text": trailing_text,
+                "target_segments": target_segments,
+                "reward": doc["reward"],
+                "punish": doc["punish"],
+            }
+
+        def _is_valid_trigger_tok(self, tok: str) -> bool:
+            return (
+                tok not in {self.master.BOS, self.master.EOS, ":ANS:", self.master.COPY_TOKEN, "\n"}
+                and not self.master.ParsingContextAndLanguage._is_affix(tok)
+                and (tok.isalnum() or "-" in tok or "'" in tok)
+            )
+
+        def _get_input_trigger_keys(self, tokens: list[str], idx: int) -> list[tuple[str, float]]:
+            """Builds preceding-context keys in user input (trys to avoid bare stopwords like '1:is' or '1:am')."""
+            prev = []
+            hit_start = True
+            for j in range(idx - 1, -1, -1):
+                t = tokens[j]
+                if t in {self.master.BOS, ":ANS:"}:
+                    break
+                if t in {"\n"}:
+                    break
+                prev.append(t)
+                if len(prev) == 3:
+                    hit_start = False
+                    break
+            if hit_start and 1 <= len(prev) < 3:
+                prev.append(self.master.BOS)
+            prev.reverse()
+
+            keys: list[tuple[str, float]] = []
+            if len(prev) >= 3:
+                keys.append((f"3:{prev[-3]}|{prev[-2]}|{prev[-1]}", 3.0))
+            if len(prev) >= 2:
+                keys.append((f"2:{prev[-2]}|{prev[-1]}", 2.0))
+            if len(prev) >= 1 and prev[-1].lower() not in self.master.repetition_exclusions and self._is_valid_trigger_tok(prev[-1]):
+                keys.append((f"1:{prev[-1]}", 1.0))
+            return keys
+
+        def _get_gen_trigger_keys(self, history_tokens: list[str]) -> list[tuple[str, float]]:
+            """Builds generation-context keys right before the predicted token."""
+            prev = [t for t in history_tokens if t not in {self.master.BOS, "\n"}][-3:]
+            keys: list[tuple[str, float]] = []
+            if len(prev) >= 3:
+                keys.append((f"3:{prev[-3]}|{prev[-2]}|{prev[-1]}", 3.0))
+            if len(prev) >= 2:
+                keys.append((f"2:{prev[-2]}|{prev[-1]}", 2.0))
+            return keys
+
+        @staticmethod
+        def _find_subsequence(Gaystack: list[str], Needle: list[str]) -> int:
+            if not Needle or len(Needle) > len(Gaystack):
+                return -1
+            n = len(Needle)
+            for i in range(len(Gaystack) - n + 1):
+                if Gaystack[i : i + n] == Needle:
+                    return i
+            return -1
+
+        @staticmethod
+        def _punish_counter(table: dict, ctx_key, token: str, amount: float):
+            """Subtracts punishment safely (clamped at 0) and removes zeroed keys. (probably.)"""
+            inner = table.get(ctx_key)
+            if not inner or token not in inner:
+                return
+            new_val = inner[token] - abs(amount)
+            if new_val <= 0:
+                del inner[token]
+            else:
+                inner[token] = new_val
+
+        def _build_masked_input_for_idx(self, q_tokens: list[str], slot_spans: list[tuple[int, int]], target_idx: int) -> list[str]:
+            span_map = {start: end for start, end in slot_spans if start < target_idx}
+            prefix_view = []
+            i = 0
+            while i < target_idx:
+                if i in span_map:
+                    prefix_view.append(self.master.COPY_TOKEN)
+                    i = span_map[i]
+                else:
+                    prefix_view.append(q_tokens[i])
+                    i += 1
+            return prefix_view + [q_tokens[target_idx]]
+
+        def _mask_spans_in_tokens(self, tokens: list[str], slot_spans: list[tuple[int, int]]) -> list[str]:
+            span_map = {start: end for start, end in slot_spans}
+            masked = []
+            i = 0
+            while i < len(tokens):
+                if i in span_map:
+                    masked.append(self.master.COPY_TOKEN)
+                    i = span_map[i]
+                else:
+                    masked.append(tokens[i])
+                    i += 1
+            return masked
+
+        def _reinforce_copy_rule(self, gen_history: list[str], q_tokens: list[str], span_idx: int, delta: float, slot_spans: list[tuple[int, int]] = None):
+            gen_keys = self._get_gen_trigger_keys(gen_history)
+            if slot_spans:
+                masked_in = self._build_masked_input_for_idx(q_tokens, slot_spans, span_idx)
+                in_keys = self._get_input_trigger_keys(masked_in, len(masked_in) - 1)
+            else:
+                in_keys = self._get_input_trigger_keys(q_tokens, span_idx)
+            for g_key, _ in gen_keys:
+                for in_key, _ in in_keys:
+                    if delta >= 0:
+                        self.master.copy_pattern_scores[g_key][in_key] += delta
+                    else:
+                        self._punish_counter(self.master.copy_pattern_scores, g_key, in_key, delta)
+
+        def _reinforce_slot_ngrams(self, q_masked: list[str], resp_masked: list[str], weight: float):
+            """Trains the N-Grams using <COPY> as a generalized wildcard for the input variable."""
+            if weight <= 0:
+                return
+            cp = self.master.COPY_TOKEN
+
+            # Context associations from non-slot input words -> response phrasing words. #
+            q_anchors = [t for t in q_masked if t != cp and (re.match(r"^\w+", t) or t.startswith("<"))]
+            resp_anchors = [t for t in resp_masked if t != cp and (re.match(r"^\w+", t) or t.startswith("<"))]
+            for q_tok in q_anchors:
+                for a_tok in resp_anchors:
+                    self.master.context_associations[q_tok][a_tok] += weight
+
+            seq = [self.master.BOS, self.master.BOS, self.master.BOS] + q_masked + [":ANS:"] + resp_masked + [self.master.EOS]
+            for i in range(3, len(seq)):
+                w_prev3, w_prev2, w_prev1, w_curr = seq[i - 3], seq[i - 2], seq[i - 1], seq[i]
+                w_prev_root = self.master.BOS
+                for k in range(i - 1, -1, -1):
+                    if not self.master.ParsingContextAndLanguage._is_affix(seq[k]) and seq[k] != self.master.BOS:
+                        w_prev_root = seq[k]
+                        break
+
+                self.master.unigram_counts[w_curr] += weight
+                self.master.bigram_counts[w_prev1][w_curr] += weight
+                self.master.trigram_counts[(w_prev2, w_prev1)][w_curr] += weight
+                self.master.quadgram_counts[(w_prev3, w_prev2, w_prev1)][w_curr] += weight
+                self.master.root_bigram_counts[w_prev_root][w_curr] += weight
+                self.master.total_words += weight
+
+        def train(self, file_path: str, epochs: int = DefaultDocPretrainEpochs, temperature: float = 0.35):
+            lists, documents = self.parse_file(file_path)
+            if not documents:
+                print(f"\033[93m[!] No @@DocumentContents@@ blocks found in '{file_path}'.\033[0m")
+                return
+
+            tok_fn = self.master.ParsingContextAndLanguage.tokenize
+            cp = self.master.COPY_TOKEN
+
+            print(f"\033[93m[*] DocumentPretraining: loaded {len(lists)} list(s) and {len(documents)} document template(s) from '{file_path}'.\033[0m")
+            for idx_d, d in enumerate(documents, 1):
+                sample_inst = self.instantiate_document(d, lists)
+                s_q = tok_fn(sample_inst["input_text"])
+                copy_count = sum(
+                    1 for seg in sample_inst["target_segments"]
+                    if seg["is_slot"] and self._find_subsequence(s_q, tok_fn(seg["text"])) != -1
+                )
+                s_mode = f"{copy_count} COPY SLOT(s)" if copy_count > 0 else "LITERAL"
+                s_target = " ".join(seg["text"] for seg in sample_inst["target_segments"])
+                print(f"\033[93m      ↳ Doc {idx_d}: input='{sample_inst['input_text']}' | prefix='{sample_inst['response_prefix']}' | target='{s_target}' ({s_mode}) | R={d['reward']:+.2f}, P={d['punish']:+.2f}\033[0m")
+            print(f"\033[93m[*] Running {epochs} DocumentPretraining epochs...\033[0m")
+
+            for epoch in range(1, epochs + 1):
+                epoch_correct = 0
+                epoch_total = 0
+                epoch_reward = 0.0
+
+                shuffled_docs = list(documents)
+                random.shuffle(shuffled_docs)
+
+                for doc in shuffled_docs:
+                    inst = self.instantiate_document(doc, lists)
+                    q_tokens = tok_fn(inst["input_text"])
+                    prefix_tokens = tok_fn(inst["response_prefix"]) if inst["response_prefix"] else []
+
+                    used_positions: set[int] = set()
+                    all_slot_spans: list[tuple[int, int]] = []
+                    target_steps: list[tuple[str, tuple[int, int] | None, bool]] = []
+                    resp_masked = list(prefix_tokens)
+
+                    for seg in inst["target_segments"]:
+                        seg_toks = tok_fn(seg["text"])
+                        if not seg_toks:
+                            continue
+                        if seg["is_slot"]:
+                            found_idx = -1
+                            n_seg = len(seg_toks)
+                            for start_i in range(len(q_tokens) - n_seg + 1):
+                                if q_tokens[start_i : start_i + n_seg] == seg_toks and not any(
+                                    p in used_positions for p in range(start_i, start_i + n_seg)
+                                ):
+                                    found_idx = start_i
+                                    break
+                            if found_idx == -1:
+                                found_idx = self._find_subsequence(q_tokens, seg_toks)
+
+                            if found_idx != -1:
+                                span = (found_idx, found_idx + n_seg)
+                                used_positions.update(range(span[0], span[1]))
+                                all_slot_spans.append(span)
+                                resp_masked.append(cp)
+                                for step_i, s_tok in enumerate(seg_toks):
+                                    target_steps.append((s_tok, span, step_i == 0))
+                                continue
+
+                        # Fallback when @@Truncere@@ is used without @@CorrectWord@@. #
+                        resp_masked.extend(seg_toks)
+                        for s_tok in seg_toks:
+                            target_steps.append((s_tok, None, False))
+
+                    if not target_steps:
+                        continue
+
+                    q_masked = self._mask_spans_in_tokens(q_tokens, all_slot_spans)
+
+                    # Coaching step-by-step prediction at @@Truncere@@. #
+                    history = [self.master.BOS, self.master.BOS, self.master.BOS] + q_tokens + [":ANS:"] + prefix_tokens
+                    masked_history = [self.master.BOS, self.master.BOS, self.master.BOS] + q_masked + [":ANS:"] + prefix_tokens
+                    gen_so_far = list(prefix_tokens)
+
+                    for expected_tok, slot_span, is_slot_start in target_steps:
+                        epoch_total += 1
+                        w_prev3, w_prev2, w_prev1 = history[-3], history[-2], history[-1]
+                        m3, m2, m1 = masked_history[-3], masked_history[-2], masked_history[-1]
+                        root_words = {t for t in q_tokens if t.isalnum() and not self.master.ParsingContextAndLanguage._is_affix(t)}
+                        sem_pool = self.master.ParsingContextAndLanguage._GetRelatedKeywords(root_words, top_n=5)
+
+                        prob_dist = self.master.Generate.GetUpcomingTokenProbabilities(
+                            w_prev3, w_prev2, w_prev1, q_tokens, gen_so_far, sem_pool
+                        )
+
+                        if prob_dist:
+                            cand_tokens = list(prob_dist.keys())
+                            cand_probs = list(prob_dist.values())
+                            if temperature > 0:
+                                scaled = [math.pow(p, 1.0 / max(temperature, 0.01)) for p in cand_probs]
+                                s_sum = sum(scaled)
+                                scaled = [p / s_sum for p in scaled]
+                                guessed_tok = random.choices(cand_tokens, weights=scaled, k=1)[0]
+                            else:
+                                guessed_tok = cand_tokens[cand_probs.index(max(cand_probs))]
+                        else:
+                            guessed_tok = None
+
+                        is_right = guessed_tok == expected_tok
+                        is_copy_slot = slot_span is not None
+                        delta = inst["reward"] if is_right else inst["punish"]
+                        epoch_reward += delta
+
+                        if is_right:
+                            epoch_correct += 1
+                            if is_copy_slot and is_slot_start:
+                                self._reinforce_copy_rule(masked_history, q_tokens, slot_span[0], inst["reward"], slot_spans=all_slot_spans)
+                        else:
+                            # Punish the wrong guess without memorizing specific list items into n-grams. (Otherwise it would be cheating lol.) #
+                            if guessed_tok is not None:
+                                for ctx3, ctx2, ctx1 in {(m3, m2, m1), (w_prev3, w_prev2, w_prev1)}:
+                                    self._punish_counter(self.master.bigram_counts, ctx1, guessed_tok, inst["punish"])
+                                    self._punish_counter(self.master.trigram_counts, (ctx2, ctx1), guessed_tok, inst["punish"])
+                                    self._punish_counter(self.master.quadgram_counts, (ctx3, ctx2, ctx1), guessed_tok, inst["punish"])
+                                wrong_idx = self._find_subsequence(q_tokens, [guessed_tok])
+                                if wrong_idx != -1 and is_copy_slot and is_slot_start:
+                                    self._reinforce_copy_rule(masked_history, q_tokens, wrong_idx, inst["punish"], slot_spans=all_slot_spans)
+
+                            # Guide Slammo toward the generalized rule. #
+                            if is_copy_slot and is_slot_start:
+                                self._reinforce_copy_rule(masked_history, q_tokens, slot_span[0], inst["reward"], slot_spans=all_slot_spans)
+
+                        # Move on using the coach. #
+                        history.append(expected_tok)
+                        gen_so_far.append(expected_tok)
+                        if not is_copy_slot:
+                            masked_history.append(expected_tok)
+                        elif is_slot_start:
+                            masked_history.append(cp)
+
+                    self._reinforce_slot_ngrams(q_masked, resp_masked, inst["reward"])
+
+                acc = (epoch_correct / epoch_total) if epoch_total > 0 else 0.0
+                total_rule_pairs = sum(len(v) for v in self.master.copy_pattern_scores.values())
+                if epoch == 1 or epoch % 5 == 0 or epoch == epochs:
+                    print(f"\033[92m      ↳ [DocPretrain Epoch {epoch}/{epochs}] Accuracy: {acc:.2f} ({epoch_correct}/{epoch_total}) | Net Reward: {epoch_reward:+.2f} | Copy Rules: {len(self.master.copy_pattern_scores)} ({total_rule_pairs} mappings)\033[0m")
+
+            self.master.ParsingContextAndLanguage.compute_norms()
+            self.master.trained = True
+            total_rule_pairs = sum(len(v) for v in self.master.copy_pattern_scores.values())
+            print(f"\033[93m[✓] DocumentPretraining complete! Learned {len(self.master.copy_pattern_scores)} copy trigger group(s) ({total_rule_pairs} input mappings).\033[0m")
 
     class Generate:
         def __init__(self, master: "Slammo"):
@@ -1043,6 +1586,119 @@ class Slammo:
 
         def __call__(self, Prompt: str, SDG_MaxiTokens: int = 50, Temperature: float = 0.6, NumberOfSamples: int = 8, IsSystemPrompt: bool = False) -> str:
             return self.generate(Prompt, SDG_MaxiTokens=SDG_MaxiTokens, Temperature=Temperature, NumberOfSamples=NumberOfSamples, IsSystemPrompt=IsSystemPrompt)
+
+        def _build_masked_query_prefix(self, query_Tokens: list[str], slot_indices: set[int], target_idx: int) -> list[str]:
+            is_affix = self.master.ParsingContextAndLanguage._is_affix
+            cp = self.master.COPY_TOKEN
+            prefix_view = []
+            for j in range(target_idx):
+                if j in slot_indices:
+                    if is_affix(query_Tokens[j]) and prefix_view and prefix_view[-1] == cp:
+                        continue
+                    prefix_view.append(cp)
+                else:
+                    prefix_view.append(query_Tokens[j])
+            return prefix_view + [query_Tokens[target_idx]]
+
+        def _get_input_slot_mask(self, query_Tokens: list[str]) -> tuple[set[str], set[int]]:
+            """Returns tokens in query_Tokens that sit at a learned input-copy position."""
+            if not self.master.copy_pattern_scores or not query_Tokens:
+                return set(), set()
+            all_input_triggers = {
+                src_key
+                for learned in self.master.copy_pattern_scores.values()
+                for src_key, cnt in learned.items()
+                if cnt > 0
+            }
+            if not all_input_triggers:
+                return set(), set()
+            slot_tokens = set()
+            slot_indices = set()
+            pretrain = self.master.DocumentPretraining
+            is_affix = self.master.ParsingContextAndLanguage._is_affix
+            changed = True
+            while changed:
+                changed = False
+                for idx, tok in enumerate(query_Tokens):
+                    if (
+                        idx in slot_indices
+                        or not pretrain._is_valid_trigger_tok(tok)
+                        or tok.lower() in self.master.repetition_exclusions
+                    ):
+                        continue
+                    masked_q = self._build_masked_query_prefix(query_Tokens, slot_indices, idx)
+                    in_keys = pretrain._get_input_trigger_keys(masked_q, len(masked_q) - 1)
+                    if any(k in all_input_triggers for k, _ in in_keys):
+                        slot_tokens.add(tok)
+                        slot_indices.add(idx)
+                        k = idx + 1
+                        while k < len(query_Tokens) and is_affix(query_Tokens[k]):
+                            slot_indices.add(k)
+                            k += 1
+                        changed = True
+            return slot_tokens, slot_indices
+
+        def _get_input_slot_tokens(self, query_Tokens: list[str]) -> set[str]:
+            """Returns tokens in query_Tokens that sit at a learned input-copy position."""
+            slot_tokens, _ = self._get_input_slot_mask(query_Tokens)
+            return slot_tokens
+
+        def _has_pending_slot_affix(self, w_prev1: str, query_Tokens: list[str], slot_indices: set[int]) -> bool:
+            is_affix = self.master.ParsingContextAndLanguage._is_affix
+            for idx in slot_indices:
+                if query_Tokens[idx] == w_prev1 and idx + 1 < len(query_Tokens) and is_affix(query_Tokens[idx + 1]):
+                    return True
+            return False
+
+        def _get_copy_candidates(self, w_prev3: str, w_prev2: str, w_prev1: str, query_Tokens: list[str], m3: str = None, m2: str = None, m1: str = None, slot_indices: set[int] = None) -> Counter:
+            """Finds tokens in query_Tokens eligible to be copied for the current generation context."""
+            if not self.master.copy_pattern_scores or not query_Tokens:
+                return Counter()
+
+            if slot_indices is None:
+                _, slot_indices = self._get_input_slot_mask(query_Tokens)
+
+            is_affix = self.master.ParsingContextAndLanguage._is_affix
+            affix_cont = Counter()
+            for idx in slot_indices:
+                if query_Tokens[idx] == w_prev1 and idx + 1 < len(query_Tokens) and is_affix(query_Tokens[idx + 1]):
+                    affix_cont[query_Tokens[idx + 1]] += 100.0
+            if affix_cont:
+                return affix_cont
+
+            pretrain = self.master.DocumentPretraining
+            gen_keys = pretrain._get_gen_trigger_keys([m3 or w_prev3, m2 or w_prev2, m1 or w_prev1])
+            if (m3, m2, m1) != (w_prev3, w_prev2, w_prev1):
+                for gk, gw in pretrain._get_gen_trigger_keys([w_prev3, w_prev2, w_prev1]):
+                    if all(existing_k != gk for existing_k, _ in gen_keys):
+                        gen_keys.append((gk, gw * 0.5))
+            if not gen_keys:
+                return Counter()
+
+            expected_input_triggers = Counter()
+            for g_key, g_weight in gen_keys:
+                learned = self.master.copy_pattern_scores.get(g_key)
+                if learned:
+                    for src_key, cnt in learned.items():
+                        if cnt > 0:
+                            expected_input_triggers[src_key] += cnt * g_weight
+
+            if not expected_input_triggers:
+                return Counter()
+
+            candidates = Counter()
+            for idx, tok in enumerate(query_Tokens):
+                if (
+                    not pretrain._is_valid_trigger_tok(tok)
+                    or tok.lower() in self.master.repetition_exclusions
+                ):
+                    continue
+                masked_q = self._build_masked_query_prefix(query_Tokens, slot_indices, idx)
+                in_keys = pretrain._get_input_trigger_keys(masked_q, len(masked_q) - 1)
+                score = sum(expected_input_triggers[k] * w for k, w in in_keys if k in expected_input_triggers)
+                if score > 0:
+                    candidates[tok] += score
+            return candidates
 
         def GetUpcomingTokenProbabilities(self, w_prev3: str, w_prev2: str, w_prev1: str, query_Tokens: list[str], generated_Tokens: list[str], SemanticPoolOfPrompt: set[str], prompt_context: Counter = None, total_prompt_ctx: float = None) -> dict[str, float]:
             """Calculates probabilities using Context Isolation: strictly isolates accessible data and re-weights active context channels.""" # I changed other comments so no longer have the message about overly technical language in my clipboard so take this string that's easy to remember to CTRL+F:  'STUPID' #
@@ -1061,16 +1717,67 @@ class Slammo:
                         w_prev_root = token
                         break
 
-            # 2. DATA ISOLATION: Build context data counters
-            quad_ctx = self.master.quadgram_counts.get((w_prev3, w_prev2, w_prev1), {})
-            tri_ctx = self.master.trigram_counts.get((w_prev2, w_prev1), {})
-            bi_ctx = self.master.bigram_counts.get(w_prev1, {})
-            root_ctx = self.master.root_bigram_counts.get(w_prev_root, {})
+            # 2. DATA ISOLATION: Build context data counters (with <COPY>-masked fallback for unseen input slots)
+            cp = self.master.COPY_TOKEN
+            slot_tokens, slot_indices = self._get_input_slot_mask(query_Tokens)
+            pending_affix = bool(generated_Tokens) and self._has_pending_slot_affix(w_prev1, query_Tokens, slot_indices)
 
-            quad_ctx_total = sum(quad_ctx.values())
-            tri_ctx_total = sum(tri_ctx.values())
-            bi_ctx_total = sum(bi_ctx.values())
-            root_ctx_total = sum(root_ctx.values())
+            if pending_affix:
+                m3, m2, m1 = w_prev3, w_prev2, w_prev1
+                m_root = w_prev_root
+            else:
+                full_hist = [self.master.BOS, self.master.BOS, self.master.BOS] + query_Tokens + [":ANS:"] + generated_Tokens
+                q_start = 3
+                q_end = 3 + len(query_Tokens)
+                collapsed_hist = []
+                is_affix = self.master.ParsingContextAndLanguage._is_affix
+                for hist_idx, tok in enumerate(full_hist):
+                    is_slot = (
+                        (hist_idx - q_start) in slot_indices
+                        if q_start <= hist_idx < q_end
+                        else (hist_idx > q_end and tok in slot_tokens)
+                    )
+                    if is_slot:
+                        collapsed_hist.append(cp)
+                    elif collapsed_hist and collapsed_hist[-1] == cp and is_affix(tok):
+                        continue
+                    else:
+                        collapsed_hist.append(tok)
+                m3, m2, m1 = collapsed_hist[-3], collapsed_hist[-2], collapsed_hist[-1]
+                m_root = cp if w_prev_root in slot_tokens else w_prev_root
+
+            copy_candidates = self._get_copy_candidates(
+                w_prev3, w_prev2, w_prev1, query_Tokens,
+                m3=m3, m2=m2, m1=m1, slot_indices=slot_indices
+            )
+            copy_ctx_total = sum(copy_candidates.values())
+
+            def _pick_ctx(table, raw_key, masked_key):
+                raw_ctx = table.get(raw_key, {})
+                if copy_ctx_total == 0 and cp in raw_ctx:
+                    raw_ctx = Counter({k: v for k, v in raw_ctx.items() if k != cp})
+                if raw_ctx:
+                    return raw_ctx, sum(raw_ctx.values())
+                if masked_key != raw_key:
+                    m_ctx = table.get(masked_key, {})
+                    if copy_ctx_total == 0 and cp in m_ctx:
+                        m_ctx = Counter({k: v for k, v in m_ctx.items() if k != cp})
+                    if m_ctx:
+                        return m_ctx, sum(m_ctx.values())
+                return Counter(), 0.0
+
+            quad_ctx, quad_ctx_total = _pick_ctx(
+                self.master.quadgram_counts, (w_prev3, w_prev2, w_prev1), (m3, m2, m1)
+            )
+            tri_ctx, tri_ctx_total = _pick_ctx(
+                self.master.trigram_counts, (w_prev2, w_prev1), (m2, m1)
+            )
+            bi_ctx, bi_ctx_total = _pick_ctx(
+                self.master.bigram_counts, w_prev1, m1
+            )
+            root_ctx, root_ctx_total = _pick_ctx(
+                self.master.root_bigram_counts, w_prev_root, m_root
+            )
 
             win_scale = max(1, self.master.context_window)
 
@@ -1107,6 +1814,8 @@ class Slammo:
             isolated_candidates.update(Prompt_context.keys())
             isolated_candidates.update(message_context.keys())
             isolated_candidates.update(SemanticPoolOfPrompt)
+            if copy_ctx_total > 0:
+                isolated_candidates.update(copy_candidates.keys())
             isolated_candidates.add(self.master.EOS)
 
             # Fallback to unigrams ONLY if the isolated context is completely exhausted
@@ -1116,6 +1825,8 @@ class Slammo:
             # Remove control tokens
             isolated_candidates.discard(self.master.BOS)
             isolated_candidates.discard(":ANS:")
+            if copy_ctx_total == 0:
+                isolated_candidates.discard(cp)
 
             # Recency-weighted stack context (outside of keyterms, across all previous tokens)
             full_stack = query_Tokens + generated_Tokens
@@ -1144,6 +1855,7 @@ class Slammo:
                 "l_Prompt": self.master.l_Prompt if total_Prompt_ctx > 0 else 0.0,
                 "l_msg": self.master.l_msg if total_msg_ctx > 0 else 0.0,
                 "l_semantic": self.master.l_semantic if (SemanticPoolOfPrompt or max_semantic_score > 0) else 0.0,
+                "l_copy": self.master.l_copy if copy_ctx_total > 0 else 0.0,
                 "l1": self.master.l1
             }
             sum_weights = sum(active_weights.values())
@@ -1162,6 +1874,7 @@ class Slammo:
 
                 p_Prompt = (Prompt_context[token] / total_Prompt_ctx) if total_Prompt_ctx > 0 else 0.0
                 p_msg = (message_context[token] / total_msg_ctx) if total_msg_ctx > 0 else 0.0
+                p_copy = (copy_candidates[token] / copy_ctx_total) if copy_ctx_total > 0 else 0.0
 
                 p_sem_keyterm = 1.0 if token in SemanticPoolOfPrompt else 0.0
                 p_sem_stack = (semantic_scores.get(token, 0.0) / max_semantic_score) if max_semantic_score > 0 else 0.0
@@ -1180,10 +1893,19 @@ class Slammo:
                     (active_weights["l1"] * p1) +
                     (active_weights["l_Prompt"] * p_Prompt) +
                     (active_weights["l_msg"] * p_msg) +
-                    (active_weights["l_semantic"] * p_sem)
+                    (active_weights["l_semantic"] * p_sem) +
+                    (active_weights["l_copy"] * p_copy)
                 )
                 if prob > 0:
                     scores[token] = prob
+
+            # Redistribute <COPY> slot probability mass onto actual matched input tokens
+            if cp in scores and copy_ctx_total > 0:
+                slot_prob = scores.pop(cp)
+                for cand_tok, cand_weight in copy_candidates.items():
+                    scores[cand_tok] = scores.get(cand_tok, 0.0) + slot_prob * (cand_weight / copy_ctx_total)
+            else:
+                scores.pop(cp, None)
 
             return scores
 
@@ -1197,22 +1919,57 @@ class Slammo:
             seq = [self.master.BOS, self.master.BOS, self.master.BOS] + q_Tokens + [":ANS:"] + TokensOfResponse + [self.master.EOS]
             FluencyScore = 0.0
             
+            cp = self.master.COPY_TOKEN
+            slot_tokens, slot_indices = self._get_input_slot_mask(q_Tokens)
+            q_start = 3
+            q_end = 3 + len(q_Tokens)
+
+            def _mask_at(pos: int) -> str:
+                tok = seq[pos]
+                if q_start <= pos < q_end:
+                    return cp if (pos - q_start) in slot_indices else tok
+                if pos > q_end and tok in slot_tokens:
+                    return cp
+                return tok
+
             # Start evaluating only the generated tokens, but using Prompt tokens as history
             start_idx = len(q_Tokens) + 4
             for i in range(start_idx, len(seq)):
                 w_prev3, w_prev2, w_prev1, w_curr = seq[i-3], seq[i-2], seq[i-1], seq[i]
+                m3 = _mask_at(i - 3)
+                m2 = _mask_at(i - 2)
+                m1 = _mask_at(i - 1)
+                m_curr = _mask_at(i)
                 
                 w_prev_root = self.master.BOS
                 for k in range(i - 1, -1, -1):
                     if not self.master.ParsingContextAndLanguage._is_affix(seq[k]) and seq[k] not in {self.master.BOS, ":ANS:"}:
                         w_prev_root = seq[k]
                         break
+                m_root = cp if w_prev_root in slot_tokens else w_prev_root
 
-                if w_curr in self.master.quadgram_counts[(w_prev3, w_prev2, w_prev1)]: FluencyScore += 2.0
-                elif w_curr in self.master.trigram_counts[(w_prev2, w_prev1)]: FluencyScore += 1.0
-                elif w_curr in self.master.bigram_counts[w_prev1]: FluencyScore += 0.5
-                elif w_curr in self.master.root_bigram_counts[w_prev_root]: FluencyScore += 0.8
-                else: FluencyScore -= 1.0 
+                if (
+                    w_curr in self.master.quadgram_counts.get((w_prev3, w_prev2, w_prev1), {})
+                    or m_curr in self.master.quadgram_counts.get((m3, m2, m1), {})
+                ):
+                    FluencyScore += 2.0
+                elif (
+                    w_curr in self.master.trigram_counts.get((w_prev2, w_prev1), {})
+                    or m_curr in self.master.trigram_counts.get((m2, m1), {})
+                ):
+                    FluencyScore += 1.0
+                elif (
+                    w_curr in self.master.bigram_counts.get(w_prev1, {})
+                    or m_curr in self.master.bigram_counts.get(m1, {})
+                ):
+                    FluencyScore += 0.5
+                elif (
+                    w_curr in self.master.root_bigram_counts.get(w_prev_root, {})
+                    or m_curr in self.master.root_bigram_counts.get(m_root, {})
+                ):
+                    FluencyScore += 0.8
+                else:
+                    FluencyScore -= 1.0 
             
             Reward += (FluencyScore / max(1, len(TokensOfResponse)))
 
@@ -1244,7 +2001,7 @@ class Slammo:
             AmountOfGreetingsInResponse = sum(1 for Windex in TokensOfResponse if Windex in RootWordsForGreetings)
             AmountOfStupidInResponse = sum(1 for SHINDEXindex in TokensOfResponse if SHINDEXindex in RootWordsOfPrefisuxes)
 
-            # Repetition check ignoring excluded stopwords, punctuation, and affix tags
+            # Repetition check ignoring excluded stopwords, punctuation, and affix tags. #
             meaningful_tokens = [
                 t.lower() for t in TokensOfResponse 
                 if t.lower() not in self.master.repetition_exclusions 
@@ -1253,7 +2010,7 @@ class Slammo:
             ]
             AmountOfResponseInResponse = len(meaningful_tokens) - len(set(meaningful_tokens))
 
-            # Punish repetitive content words across all responses
+            # Punish repetitive content words across all responses. #
             if AmountOfResponseInResponse >= 2:
                 Reward -= 1.0 * AmountOfResponseInResponse
             
@@ -1300,7 +2057,7 @@ class Slammo:
             if not IsSystemPrompt:
                 contains_planner_literal = bool(TheResponseSet & RootWordsOfPlanner)
                 ContainsA_PlannerRelatedMessage = bool(TheResponseSet & PlannerRelatedMessage)
-                if contains_planner_literal: Reward += 4.0
+                if contains_planner_literal: Reward += 2.0
                 elif ContainsA_PlannerRelatedMessage: Reward += 2.0
 
             return Reward
@@ -1423,15 +2180,34 @@ def DoesDatasetExistDddQmrk(Filename: str):
 
 if __name__ == "__main__":
     # Note: At the moment the dataset must be in format Q = A with no other formatting, e.g., Hello = Hi, how are you doing today?
-    DATASET_PATH = "../rsrc/TrainingData/TrainingData(conversations).txt" # if you would like to re-train Slammo then please replace this with your dataset! lol,
-    ALT_DATASET_PATH = "rsrc/TrainingData/TrainingData(conversations).txt"
+    DATASET_PATH = "../rsrc/TrainingData/NoData.txt" # if you would like to re-train Slammo then please replace this with your dataset! lol,
+    ALT_DATASET_PATH = "rsrc/TrainingData/NoData.txt"
+
+    ### VVV --- PRE-TRAINING DATASETS --- VVV ###
+    NAME_DATA_PATH = "../rsrc/TrainingData/NameData.txt"
+    ALT_NAME_DATA_PATHS = ["rsrc/TrainingData/NameData.txt", "NameData.txt"]
+    
+    PERSON_DATA = "../rsrc/TrainingData/PersonData.txt"
+    PERSON_DATA_ALT = ""
+    
+    REPETITION_DATA = "../rsrc/TrainingData/RepeatAfterMeData.txt"
+    REPETITION_DATA_ALT = ""
+    ### ^^^ --- PRE-TRAINING DATASETS --- ^^^ ###
+    
+    
     BRAIN_PATH = "../rsrc/Weights/CerebralBrain.PNG"
     ALT_BRAIN_PATH = "rsrc/Weights/CerebralBrain.PNG"
     
     ## Really horrible workaround to be fixed later: ##
-    
+
+
+    ## I NEED TO ADD THE ALT DATAPATHS FOR THE 2 OTHER DATASETS HERE. ##
     if os.path.exists(ALT_DATASET_PATH) :
         DATASET_PATH = ALT_DATASET_PATH
+    for candidate_path in ALT_NAME_DATA_PATHS:
+        if os.path.exists(candidate_path):
+            NAME_DATA_PATH = candidate_path
+            break
     if os.path.exists(ALT_BRAIN_PATH) :
         BRAIN_PATH = ALT_BRAIN_PATH
     
@@ -1442,6 +2218,10 @@ if __name__ == "__main__":
     if not Slammo.BrainGeneration.UploadBrain(BRAIN_PATH):
         print("[*] No existing brain food found. Beginning Training...")
         Slammo.Training.train(DATASET_PATH)
+        if os.path.exists(NAME_DATA_PATH):
+            Slammo.DocumentPretraining.train(NAME_DATA_PATH)
+            Slammo.DocumentPretraining.train(PERSON_DATA)
+            Slammo.DocumentPretraining.train(REPETITION_DATA)
         Slammo.BrainGeneration.ConstructBrain(BRAIN_PATH)
 
     print("\033[91m\n" + "="*69)
@@ -1500,6 +2280,16 @@ if __name__ == "__main__":
                 except ValueError:
                     print("\033[93m[!] Invalid value, you meatloaf!\033[96m")
                     continue
+
+            if UserInput.startswith("/pretrain"):
+                path_arg = UserInput[len("/pretrain"):].strip().strip('"').strip("'")
+                target_file = path_arg if path_arg else NAME_DATA_PATH
+                try:
+                    Slammo.DocumentPretraining.train(target_file)
+                    Slammo.BrainGeneration.ConstructBrain(BRAIN_PATH)
+                except Exception as e:
+                    print(f"\033[93m[!] DocumentPretraining failed: {e}\033[0m\033[96m")
+                continue
             
             UserInput = re.sub(r'[^\w\s]', '', UserInput)
             
@@ -1521,12 +2311,12 @@ if __name__ == "__main__":
             ## [ Please excuse my horrendous cheating here. ] ##
             ## Change in future to use something similar to any(Word in X for Word in List[]), but better so it doesn't just like, ignore the other parts of the input. Idk, I'll figure it out later loll. ##
             if UserInput.lower().strip() in ["hi", "hello", "hey", "sup", "wassup", "what is up", "hallo", "hej", "hejhej", "hej hej", "ello"]:
-                CurrentTemperature = 0.2
+                # CurrentTemperature = 0.2 //  I've decided this is un-needed right now as Slammo seemed to improve how it responds to greetings.
                 MaximumTokens = 11
                 UserInput = OriginalInput
                 
             elif UserInput.lower() in ["how arte you doing today?", "how arte you doing today", "how are you", "how are you?", "how is you", "hru", "how are you", "u alr", "you alright", "u alright", "you alr", "you okay", "u ok", "u okay", "you ok", "yu okay"]:
-                CurrentTemperature = 0.320
+                CurrentTemperature = 0.320 # Haven't tested with this one removed yet.
                 UserInput = "How arte you doing today?"
             else:
                 UserInput = OriginalInput
@@ -1538,9 +2328,12 @@ if __name__ == "__main__":
                 print(f"\033[93m\nSlammo will speak out-loud.\033[96m")
             elif SlammoSpeaks == False:
                 print(f"\033[93m\nSlammo will not speak out-loud.\033[96m")
-            print(f"\033[93mCurrent Adaptive Temperature: {CurrentTemperature}\033[96m")
+
+            # Slammo general response outputting stuvff. # ## What the f-ck is stuvff, Ann??? ##
+            print(f"\033[93mCurrent Temperature: {CurrentTemperature}\033[96m")
             Response = Slammo.Generate(UserInput, SDG_MaxiTokens=MaximumTokens, Temperature=CurrentTemperature).replace(": d", " :D ").replace(": 3", " :3 ")
             print(f"Slammo!: \033[92m{Response}\n\033[96m")
+            
             if (SlammoSpeaks == True):
                 SlammoVoice.say(Response)
                 SlammoVoice.runAndWait()
@@ -1556,6 +2349,8 @@ if __name__ == "__main__":
             UserGoodbye = Slammo.Generate("User says Goodbye!... Bye!...", SDG_MaxiTokens=11, Temperature=CurrentTemperature, IsSystemPrompt=True)
             input(f"Press Any key and then enter to say '\033[92m{UserGoodbye}'\033[96m...")
             break
+
+
 
 
 
