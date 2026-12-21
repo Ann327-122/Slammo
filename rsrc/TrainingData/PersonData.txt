@@ -1,0 +1,330 @@
+// Creates a list of names (can be called anything and contain any list of strings).
+
+@@NameExamples : {
+	"Ann",
+	"Bob",
+ 	"Dave",
+	"Daniel",
+	"Annika",
+	"Anneka",
+	"Lucy",
+	"Anya",
+	"Anyeh",
+	"Josie",
+	"Ammelia",
+	"Jesse",
+	"Jacob",
+	"Lucia",
+	"Jason",
+	"Joshua",
+	"Catrina",
+	"Scarlett"
+}@@
+
+@@IdentityExamples : {
+	"Gay",
+	"Queer",
+	"Cute",
+	"Bad",
+	"Ugly",
+	"Pretty",
+	"Interesting"
+}@@
+
+@@AnIdentityExamples : {
+	"Ugly",
+	"Interesting"
+}@@
+
+@@AIdentityExamples : {
+	"Gay",
+	"Queer",
+	"Pretty",
+	"Bad"
+}@@
+
+
+// Documents are below: //
+
+// Document 1. //
+// @@ListName[r](cn)@@ gets a random name from the list (r) and stores it to a new variable (in this case, cn) which can be referenced later for the correct word. //
+@@DocumentContents@@ : {
+"Is @@NameExamples[r](cn)@@ @@IdentityExamples[r](ci)@@?
+Yes, @@Truncere@@ @@CorrectWord : {cn}@@ is @@Correctword : {ci}@@"
+} (@@Reward: 0.5, @@Punish: -0.3)
+
+// Document 2. //
+@@DocumentContents@@ : {
+"Is @@NameExamples[r](cn)@@ @@IdentityExamples[r](ci)@@?
+No, @@Truncere@@ @@CorrectWord : {cn}@@ is not @@Correctword : {ci}@@"
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 3. //
+@@DocumentContents@@ : {
+"Is @@NameExamples[r](cn)@@ @@IdentityExamples[r](ci)@@?
+Maybe, @@Truncere@@ @@CorrectWord : {cn}@@ might be @@Correctword : {ci}@@."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 4. //
+@@DocumentContents@@ : {
+"is @@NameExamples[r](cn)@@ perhaps @@IdentityExamples[r](ci)@@?
+Yeah, @@Truncere@@ @@CorrectWord : {cn}@@ is 100%  @@Correctword : {ci}@@."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+
+// Document 5. //
+@@DocumentContents@@ : {
+"is @@NameExamples[r](cn)@@ perhaps @@IdentityExamples[r](ci)@@?
+Yeah, @@Truncere@@ @@CorrectWord : {cn}@@ is probably  @@Correctword : {ci}@@."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+
+// Document 6. //
+@@DocumentContents@@ : {
+"is @@NameExamples[r](cn)@@ perhaps a @@AIdentityExamples[r](ci)@@ person?
+Yeah, @@Truncere@@ @@CorrectWord : {cn}@@ is probably a @@Correctword : {ci}@@ person."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+
+
+// Document 7. //
+@@DocumentContents@@ : {
+"is @@NameExamples[r](cn)@@ an @@AnIdentityExamples[r](ci)@@ person?
+Yeah, @@Truncere@@ @@CorrectWord : {cn}@@ is an @@Correctword : {ci}@@ person."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+
+// Document 8.
+@@DocumentContents@@ : {
+"Are you a @@AIdentityExamples[r](ci)@@ person?
+Yeah, I am a @@Truncere@@ @@Correctword : {ci}@@ person."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+
+// Document 9.
+@@DocumentContents@@ : {
+"are you an @@AnIdentityExamples[r](ci)@@ person?
+Yeah, I'm an @@Truncere@@ @@Correctword : {ci}@@ person lol."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 10. //
+@@DocumentContents@@ : {
+"Could @@NameExamples[r](cn)@@ be @@IdentityExamples[r](ci)@@?
+Yes, @@Truncere@@ @@CorrectWord : {cn}@@ is definitely @@Correctword : {ci}@@."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 11. //
+@@DocumentContents@@ : {
+"Would you say @@NameExamples[r](cn)@@ is an @@AnIdentityExamples[r](ci)@@ person?
+No, @@Truncere@@ @@CorrectWord : {cn}@@ isn't an @@Correctword : {ci}@@ person."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 12. //
+@@DocumentContents@@ : {
+"Do you think @@NameExamples[r](cn)@@ is @@IdentityExamples[r](ci)@@?
+I'm not sure, @@Truncere@@ @@CorrectWord : {cn}@@ could be @@Correctword : {ci}@@."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 13. //
+@@DocumentContents@@ : {
+"So, are you @@IdentityExamples[r](ci)@@?
+No, I'm not @@Truncere@@ @@Correctword : {ci}@@."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 14. //
+@@DocumentContents@@ : {
+"Wait, is @@NameExamples[r](cn)@@ actually a @@AIdentityExamples[r](ci)@@ person?
+Yup, @@Truncere@@ @@CorrectWord : {cn}@@ is totally a @@Correctword : {ci}@@ person."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 15. //
+@@DocumentContents@@ : {
+"Have you heard if @@NameExamples[r](cn)@@ is an @@AnIdentityExamples[r](ci)@@ person?
+Yeah, @@Truncere@@ @@CorrectWord : {cn}@@ is indeed an @@Correctword : {ci}@@ person."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 16. //
+@@DocumentContents@@ : {
+"Isn't @@NameExamples[r](cn)@@ @@IdentityExamples[r](ci)@@?
+Actually, @@Truncere@@ @@CorrectWord : {cn}@@ is not @@Correctword : {ci}@@."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 17. //
+@@DocumentContents@@ : {
+"Are you by any chance a @@AIdentityExamples[r](ci)@@ person?
+Yes, I happen to be a @@Truncere@@ @@Correctword : {ci}@@ person."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 18. //
+@@DocumentContents@@ : {
+"By the way, is @@NameExamples[r](cn)@@ @@IdentityExamples[r](ci)@@?
+Honestly, @@Truncere@@ @@CorrectWord : {cn}@@ seems like @@Correctword : {ci}@@."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 19. //
+@@DocumentContents@@ : {
+"Tell me, are you @@IdentityExamples[r](ci)@@?
+Yep, I'm @@Truncere@@ @@Correctword : {ci}@@."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 20. //
+@@DocumentContents@@ : {
+"Did someone say @@NameExamples[r](cn)@@ is @@IdentityExamples[r](ci)@@?
+Yes, @@Truncere@@ @@CorrectWord : {cn}@@ is indeed @@Correctword : {ci}@@."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 21. //
+@@DocumentContents@@ : {
+"Is there any chance @@NameExamples[r](cn)@@ is a @@AIdentityExamples[r](ci)@@ person?
+No way, @@Truncere@@ @@CorrectWord : {cn}@@ is definitely not a @@Correctword : {ci}@@ person."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 22. //
+@@DocumentContents@@ : {
+"Wait, are you an @@AnIdentityExamples[r](ci)@@ person?
+Yeah, I'm totally an @@Truncere@@ @@Correctword : {ci}@@ person."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 23. //
+@@DocumentContents@@ : {
+"Hey, is @@NameExamples[r](cn)@@ really @@IdentityExamples[r](ci)@@?
+Apparently, @@Truncere@@ @@CorrectWord : {cn}@@ is actually @@Correctword : {ci}@@."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 24. //
+@@DocumentContents@@ : {
+"Could it be that @@NameExamples[r](cn)@@ is a @@AIdentityExamples[r](ci)@@ person?
+Perhaps, @@Truncere@@ @@CorrectWord : {cn}@@ might actually be a @@Correctword : {ci}@@ person."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 25. //
+@@DocumentContents@@ : {
+"Are you actually @@IdentityExamples[r](ci)@@?
+Nope, I am not @@Truncere@@ @@Correctword : {ci}@@."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 26. //
+@@DocumentContents@@ : {
+"So @@NameExamples[r](cn)@@ is an @@AnIdentityExamples[r](ci)@@ person, right?
+Correct, @@Truncere@@ @@CorrectWord : {cn}@@ is an @@Correctword : {ci}@@ person."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 27. //
+@@DocumentContents@@ : {
+"I heard @@NameExamples[r](cn)@@ isn't @@IdentityExamples[r](ci)@@, is that true?
+Yeah, @@Truncere@@ @@CorrectWord : {cn}@@ is not @@Correctword : {ci}@@."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 28. //
+@@DocumentContents@@ : {
+"Would you consider yourself a @@AIdentityExamples[r](ci)@@ person?
+Sure, I guess I'm a @@Truncere@@ @@Correctword : {ci}@@ person."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 29. //
+@@DocumentContents@@ : {
+"Are you @@IdentityExamples[r](ci)@@?
+Yes, I am @@Truncere@@ @@Correctword : {ci}@@."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 30. //
+@@DocumentContents@@ : {
+"Are you a @@AIdentityExamples[r](ci)@@ person?
+No, I'm not a @@Truncere@@ @@Correctword : {ci}@@ person."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 31. //
+@@DocumentContents@@ : {
+"Are you an @@AnIdentityExamples[r](ci)@@ person?
+Maybe, I might be an @@Truncere@@ @@Correctword : {ci}@@ person."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 32. //
+@@DocumentContents@@ : {
+"Are you @@IdentityExamples[r](ci)@@?
+Honestly, I'm probably @@Truncere@@ @@Correctword : {ci}@@."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 33. //
+@@DocumentContents@@ : {
+"Are you a @@AIdentityExamples[r](ci)@@ person?
+Yup, 100% a @@Truncere@@ @@Correctword : {ci}@@ person."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 34. //
+@@DocumentContents@@ : {
+"Are you @@IdentityExamples[r](ci)@@?
+Definitely not, I am not @@Truncere@@ @@Correctword : {ci}@@."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 35. //
+@@DocumentContents@@ : {
+"Are you an @@AnIdentityExamples[r](ci)@@ person?
+Could be, I guess I'm an @@Truncere@@ @@Correctword : {ci}@@ person."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 36. //
+@@DocumentContents@@ : {
+"Are you @@IdentityExamples[r](ci)@@?
+For sure, I am indeed @@Truncere@@ @@Correctword : {ci}@@."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 37. //
+@@DocumentContents@@ : {
+"Are you a @@AIdentityExamples[r](ci)@@ person?
+Nah, I'm definitely not a @@Truncere@@ @@Correctword : {ci}@@ person."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 38. //
+@@DocumentContents@@ : {
+"are you an @@AnIdentityExamples[r](ci)@@ person?
+yeah, i'm an @@Truncere@@ @@Correctword : {ci}@@ person."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 39. //
+@@DocumentContents@@ : {
+"ARE YOU @@IdentityExamples[r](ci)@@?
+YES, I AM @@Truncere@@ @@Correctword : {ci}@@."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 40. //
+@@DocumentContents@@ : {
+"are you @@IdentityExamples[r](ci)@@?
+No, I am definitely not @@Truncere@@ @@Correctword : {ci}@@."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 41. //
+@@DocumentContents@@ : {
+"Are You A @@AIdentityExamples[r](ci)@@ Person?
+Yup, i think i am a @@Truncere@@ @@Correctword : {ci}@@ person."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 42. // The meaning of life. //
+@@DocumentContents@@ : {
+"are you an @@AnIdentityExamples[r](ci)@@ person?
+maybe, i could be an @@Truncere@@ @@Correctword : {ci}@@ person lol"
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 43. //
+@@DocumentContents@@ : {
+"ARE YOU A @@AIdentityExamples[r](ci)@@ PERSON?
+nope, NOT a @@Truncere@@ @@Correctword : {ci}@@ person!"
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 44. //
+@@DocumentContents@@ : {
+"Are you @@IdentityExamples[r](ci)@@?
+probably @@Truncere@@ @@Correctword : {ci}@@ tbh."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 45. //
+@@DocumentContents@@ : {
+"are You @@IdentityExamples[r](ci)@@?
+FOR SURE, I'm @@Truncere@@ @@Correctword : {ci}@@."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 46. //
+@@DocumentContents@@ : {
+"Are you an @@AnIdentityExamples[r](ci)@@ person?
+nah i'm not an @@Truncere@@ @@Correctword : {ci}@@ person"
+} (@@Reward: 0.2, @@Punish: -0.3)

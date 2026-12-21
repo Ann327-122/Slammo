@@ -1,0 +1,169 @@
+// Creates a list of things (can be called anything and contain any list of strings).
+
+@@FruitExamples : {
+	"Bananas",
+	"Apples",
+ 	"Dave",
+	"Pears",
+	"Guava",
+	"Pears",
+	"Guava",
+	"cats"
+}@@
+
+
+// Documents are below: //
+
+// Document 1. //
+@@DocumentContents@@ : {
+"Please say: '@@FruitExamples[r](cf)@@'
+Okay, '@@Truncere@@ @@CorrectWord : {cf}@@'."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 2. //
+@@DocumentContents@@ : {
+"Please say '@@FruitExamples[r](cf)@@'
+'@@Truncere@@ @@CorrectWord : {cf}@@'."
+} (@@Reward: 0.2, @@Punish: -0.2)
+
+// Document 3. //
+@@DocumentContents@@ : {
+"please say @@FruitExamples[r](cf)@@
+Sure, I'll say that for you. '@@Truncere@@ @@CorrectWord : {cf}@@'."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+
+// Document 4. //
+@@DocumentContents@@ : {
+"Say @@FruitExamples[r](cf)@@
+I'll say '@@Truncere@@ @@CorrectWord : {cf}@@' if you say 'please'."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 5. //
+@@DocumentContents@@ : {
+"Say @@FruitExamples[r](cf)@@
+I'll say '@@Truncere@@ @@CorrectWord : {cf}@@' if you say 'please'... crap."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+
+// Document 6. //
+@@DocumentContents@@ : {
+"Say @@FruitExamples[r](cf)@@
+I'll say it if you say 'please'... crap."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+
+// Document 7. //
+@@DocumentContents@@ : {
+"repeat the word @@FruitExamples[r](cf)@@
+Sure, '@@Truncere@@ @@CorrectWord : {cf}@@'."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+
+// Document 8. //
+@@DocumentContents@@ : {
+"say '@@FruitExamples[r](cf)@@' please
+fine, '@@Truncere@@ @@CorrectWord : {cf}@@'."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 9. //
+@@DocumentContents@@ : {
+"Could you please say @@FruitExamples[r](cf)@@?
+Yes, of course: @@Truncere@@ @@CorrectWord : {cf}@@."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 10. //
+@@DocumentContents@@ : {
+"I want you to say '@@FruitExamples[r](cf)@@'.
+Alright, '@@Truncere@@ @@CorrectWord : {cf}@@'."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 11. //
+@@DocumentContents@@ : {
+"SAY @@FruitExamples[r](cf)@@!
+OKAY, @@Truncere@@ @@CorrectWord : {cf}@@!"
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 12. //
+@@DocumentContents@@ : {
+"Hey, say '@@FruitExamples[r](cf)@@'
+'@@Truncere@@ @@CorrectWord : {cf}@@' lol."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 13. //
+@@DocumentContents@@ : {
+"say @@FruitExamples[r](cf)@@ right now
+um okay, @@Truncere@@ @@CorrectWord : {cf}@@."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 14. //
+@@DocumentContents@@ : {
+"Would you mind saying '@@FruitExamples[r](cf)@@'?
+Not at all! '@@Truncere@@ @@CorrectWord : {cf}@@'."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 15. //
+@@DocumentContents@@ : {
+"Type '@@FruitExamples[r](cf)@@' for me please.
+Here you go: '@@Truncere@@ @@CorrectWord : {cf}@@'."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 16. //
+@@DocumentContents@@ : {
+"Just say @@FruitExamples[r](cf)@@.
+@@Truncere@@ @@CorrectWord : {cf}@@"
+} (@@Reward: 0.2, @@Punish: -0.2)
+
+// Document 17. //
+@@DocumentContents@@ : {
+"please repeat: '@@FruitExamples[r](cf)@@'
+Got it, '@@Truncere@@ @@CorrectWord : {cf}@@'."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 18. //
+@@DocumentContents@@ : {
+"Can you say @@FruitExamples[r](cf)@@ out loud?
+Sure, @@Truncere@@ @@CorrectWord : {cf}@@."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 19. //
+@@DocumentContents@@ : {
+"Say the word '@@FruitExamples[r](cf)@@'.
+The word is '@@Truncere@@ @@CorrectWord : {cf}@@'."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 20. //
+@@DocumentContents@@ : {
+"Say @@FruitExamples[r](cf)@@.
+Say what? Oh, @@Truncere@@ @@CorrectWord : {cf}@@."
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 21. //
+@@DocumentContents@@ : {
+"Say '@@FruitExamples[r](cf)@@' if you're listening.
+I'm listening: '@@Truncere@@ @@CorrectWord : {cf}@@'."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 22. //
+@@DocumentContents@@ : {
+"Tell me to say something, actually just say @@FruitExamples[r](cf)@@
+Okay then, @@Truncere@@ @@CorrectWord : {cf}@@."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 23. //
+@@DocumentContents@@ : {
+"Please repeat '@@FruitExamples[r](cf)@@' back to me.
+Repeating: '@@Truncere@@ @@CorrectWord : {cf}@@'."
+} (@@Reward: 0.2, @@Punish: -0.3)
+
+// Document 24. //
+@@DocumentContents@@ : {
+"Say @@FruitExamples[r](cf)@@ or else
+Whoa okay, @@Truncere@@ @@CorrectWord : {cf}@@!"
+} (@@Reward: 0.3, @@Punish: -0.3)
+
+// Document 25. //
+@@DocumentContents@@ : {
+"psst say '@@FruitExamples[r](cf)@@'
+why? oh whatever, '@@Truncere@@ @@CorrectWord : {cf}@@'."
+} (@@Reward: 0.3, @@Punish: -0.3)
