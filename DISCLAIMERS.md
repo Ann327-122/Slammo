@@ -24,7 +24,7 @@
 2. Obviously, Slammo is a very small model and **will** hallucinate often, please do not use Slammo for advice, therapy, or formal diagnosis'.
 
 
-3. Slammo is not a conscious entity and is not alive to any degree, it is simply an algorithm that uses secondary-school-level probability maths to find the next 'token' based on ξ (the universal set).
+3. Slammo is not a conscious entity and is not alive to any degree, it is simply an algorithm that uses secondary-school-level probability maths to find the next 'token' based on ξ (the universal set) and the functions of the program.
 
 4. Do not rely on Slammo. (For anything.)
 
@@ -35,4 +35,4 @@
 #  Terminology:
 
 1. I do **not** consider Slammo, or any other current LMs to be "AI" (Artificial Intelligence); I do not consider LMs to be AI because the original creation of the term was _intended_ to refer to an actually conscious program or device created through artificial means, not 'fake' consciousness - like how an 'artificial light' still produces light - it's just human-made.
-additionally, I take this stance because of other _conflicting_ definitions and overuse. (Video Game AI, "Smart" electronic appliance algorithms (mislabelling and attribution) and various others.)
+additionally, I take this stance because of other _conflicting_ definitions and overuse. (Video Game AI, "Smart" electronic appliance algorithms (mislabelling and attribution) and various others.) (I think. But even if this is false it is still my personal opinion.)
