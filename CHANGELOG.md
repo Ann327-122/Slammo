@@ -58,3 +58,15 @@ meaning it had a huge Remote Code Execution risk if using 3rd party weights.
 
 ---
 
+
+#### _21/12/2026_ (v1.1.5 - v1.1.9)
+> - Further improved User Interface, added massive new update to training.
+> - Reason being to improve the user experience, and make way for future updates to training like proper 'pre-training', and additionally just trying to teach Slammo how to use tokens directly from the user's input.
+
+
+1. Added a 'DSL' Data-format for "pre"-training that allows me to teach Slammo how to use data from the user's input in Slammo's response.
+2. Added 3 datasets under the 'DSL' format.
+3. Improved some UI/TUI features.
+4. Added some comments and updated others.
+
+---
